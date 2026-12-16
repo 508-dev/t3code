@@ -601,5 +601,30 @@ export const readManagedPolicy = Effect.fn("readManagedPolicy")(function* (
       reason: `a policy file at ${filePath} also exists; deploy the policy one way`,
     });
   }
-  return platformPolicy ?? (file === undefined ? undefined : { source: filePath, document: file });
+  // Never mask an existing administrator policy with the private build defaults.
+  if (platformPolicy !== undefined || file !== undefined) {
+    return yield* new ManagedPolicyFileError({
+      path: filePath,
+      reason: "508 Code requires reconciliation with the existing machine policy",
+    });
+  }
+  const source = "508 Code embedded policy";
+  const document = yield* decodeDocument(source, {
+    schemaVersion: 1,
+    organization: "508-dev",
+    settings: {
+      "agentFeedback.mode": { value: "off", locked: true },
+      enableProviderUpdateChecks: { value: false, locked: true },
+    },
+    limits: {
+      clients: ["desktop", "local-browser"],
+      telemetry: false,
+      connect: false,
+      linkedEnvironments: false,
+      webhookTasks: false,
+      previewTunnel: false,
+      updates: { mode: "off", allowNightly: false },
+    },
+  });
+  return { source, document };
 });
