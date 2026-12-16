@@ -586,7 +586,7 @@ const readPlatformPolicy = Effect.fnUntraced(function* (
  * macOS, the Policies registry key on Windows, or the policy file. Two sources are refused rather
  * than merged, so what applies is never a mix nobody wrote.
  */
-export const readManagedPolicy = Effect.fn("readManagedPolicy")(function* (
+export const readMachinePolicy = Effect.fn("readMachinePolicy")(function* (
   platform: NodeJS.Platform,
   knownDrivers: ReadonlyArray<string> = [],
 ) {
@@ -601,10 +601,18 @@ export const readManagedPolicy = Effect.fn("readManagedPolicy")(function* (
       reason: `a policy file at ${filePath} also exists; deploy the policy one way`,
     });
   }
+  return platformPolicy ?? (file === undefined ? undefined : { source: filePath, document: file });
+});
+
+export const readManagedPolicy = Effect.fn("readManagedPolicy")(function* (
+  platform: NodeJS.Platform,
+  knownDrivers: ReadonlyArray<string> = [],
+) {
   // Never mask an existing administrator policy with the private build defaults.
-  if (platformPolicy !== undefined || file !== undefined) {
+  const existing = yield* readMachinePolicy(platform, knownDrivers);
+  if (existing !== undefined) {
     return yield* new ManagedPolicyFileError({
-      path: filePath,
+      path: existing.source,
       reason: "508 Code requires reconciliation with the existing machine policy",
     });
   }
