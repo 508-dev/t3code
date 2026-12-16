@@ -113,7 +113,7 @@ export const closeTailscaleServeTo = Effect.fn("managedLimits.closeTailscaleServ
   policy: PolicyDocument,
   target: { readonly host: string; readonly port: number },
 ) {
-  if (allowsRemoteClients(policy)) return;
+  if (allowsRemoteClients(policy) && policy.document?.organization !== "508-dev") return;
   // Another app holds the port, so its routes are not ours to remove. It could let go before the
   // bind, which would then take over those routes, so the server does not start.
   if (!(yield* (yield* NetService.NetService).canListenOnHost(target.port, target.host))) {
@@ -235,7 +235,10 @@ export const checkServerReachability = Effect.fn("managedLimits.checkServerReach
         ? cannotListen()
         : refuse(policy, AUTH_POLICY_ACTION[input.authPolicy]);
     }
-    if (allowsRemoteClients(policy)) return input.host ?? "127.0.0.1";
+    // Pairing is allowed through the external encrypted connector only.
+    if (allowsRemoteClients(policy) && policy.document?.organization !== "508-dev") {
+      return input.host ?? "127.0.0.1";
+    }
     if (input.tailscaleServeEnabled) {
       return yield* refuseRemoteClients(policy, "so Tailscale Serve cannot be turned on");
     }

@@ -586,7 +586,7 @@ const readPlatformPolicy = Effect.fnUntraced(function* (
  * macOS, the Policies registry key on Windows, or the policy file. Two sources are refused rather
  * than merged, so what applies is never a mix nobody wrote.
  */
-export const readManagedPolicy = Effect.fn("readManagedPolicy")(function* (
+export const readMachinePolicy = Effect.fn("readMachinePolicy")(function* (
   platform: NodeJS.Platform,
   knownDrivers: ReadonlyArray<string> = [],
 ) {
@@ -602,4 +602,38 @@ export const readManagedPolicy = Effect.fn("readManagedPolicy")(function* (
     });
   }
   return platformPolicy ?? (file === undefined ? undefined : { source: filePath, document: file });
+});
+
+export const readManagedPolicy = Effect.fn("readManagedPolicy")(function* (
+  platform: NodeJS.Platform,
+  knownDrivers: ReadonlyArray<string> = [],
+) {
+  // Never mask an existing administrator policy with the private build defaults.
+  const existing = yield* readMachinePolicy(platform, knownDrivers);
+  if (existing !== undefined) {
+    return yield* new ManagedPolicyFileError({
+      path: existing.source,
+      reason: "508 Code requires reconciliation with the existing machine policy",
+    });
+  }
+  const pairing = process.env.CODE508_PAIRED_HOST === "1";
+  const source = "508 Code embedded policy";
+  const document = yield* decodeDocument(source, {
+    schemaVersion: 1,
+    organization: "508-dev",
+    settings: {
+      "agentFeedback.mode": { value: "off", locked: true },
+      enableProviderUpdateChecks: { value: false, locked: true },
+    },
+    limits: {
+      clients: pairing ? ["local-browser", "remote"] : ["desktop", "local-browser"],
+      telemetry: false,
+      connect: false,
+      linkedEnvironments: false,
+      webhookTasks: false,
+      previewTunnel: false,
+      updates: { mode: "off", allowNightly: false },
+    },
+  });
+  return { source, document };
 });

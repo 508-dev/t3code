@@ -12,6 +12,7 @@ import * as HostProcess from "./HostProcess.ts";
 import {
   MACOS_MANAGED_PREFERENCES_PATH,
   managedPolicyPath,
+  readMachinePolicy,
   readManagedPolicy,
   type RegistryKey,
   WINDOWS_POLICY_KEY,
@@ -107,7 +108,7 @@ const read = (
   commands: Parameters<typeof machine>[1] = {},
   registry: RegistryAnswer = {},
 ) =>
-  readManagedPolicy(platform).pipe(
+  readMachinePolicy(platform).pipe(
     Effect.map((found) => found?.source),
     Effect.catchTags({
       ManagedPolicyFileError: (error) => Effect.succeed(`error: ${error.reason}`),
@@ -115,7 +116,7 @@ const read = (
     Effect.provide(machine(files, commands, registry)),
   );
 
-describe("readManagedPolicy", () => {
+describe("readMachinePolicy", () => {
   it.effect("reads a macOS configuration profile, and refuses one beside a policy file", () =>
     Effect.gen(function* () {
       const plutil = { "/usr/bin/plutil": { stdout: policy, exitCode: 0 } };
@@ -219,7 +220,7 @@ describe("readManagedPolicy", () => {
     Effect.gen(function* () {
       const organization = text("Organization", "Société 日本 ✓");
       const document = (registry: RegistryAnswer) =>
-        readManagedPolicy("win32", ["codex", "claudeAgent"]).pipe(
+        readMachinePolicy("win32", ["codex", "claudeAgent"]).pipe(
           Effect.map((found): unknown => found?.document),
           Effect.catchTags({
             ManagedPolicyFileError: (error) => Effect.succeed(`error: ${error.reason}`),
@@ -354,5 +355,26 @@ describe("readManagedPolicy", () => {
         const parent = yield* registry.readMachineKey("SOFTWARE\\Microsoft\\Windows NT");
         assert.isTrue(parent?.subkeys.includes("CurrentVersion"));
       }).pipe(Effect.provide(layerWindowsRegistry(() => import("ffi-rs")))),
+  );
+});
+
+describe("508 Code effective policy", () => {
+  it.effect("enforces local clients and disabled reporting on both desktop targets", () =>
+    Effect.gen(function* () {
+      for (const platform of ["linux", "darwin"] as const) {
+        const { document } = yield* readManagedPolicy(platform).pipe(
+          Effect.provide(machine({}, {}, {})),
+        );
+        assert.deepStrictEqual(document.limits?.clients, ["desktop", "local-browser"]);
+        assert.equal(document.limits?.telemetry, false);
+        assert.equal(document.limits?.connect, false);
+        assert.equal(document.limits?.updates?.mode, "off");
+        const conflict = yield* readManagedPolicy(platform).pipe(
+          Effect.provide(machine({ [managedPolicyPath(platform)]: policy }, {}, {})),
+          Effect.flip,
+        );
+        assert.include(conflict.reason, "requires reconciliation");
+      }
+    }),
   );
 });
