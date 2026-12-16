@@ -616,6 +616,7 @@ export const readManagedPolicy = Effect.fn("readManagedPolicy")(function* (
       reason: "508 Code requires reconciliation with the existing machine policy",
     });
   }
+  const pairing = process.env.CODE508_PAIRED_HOST === "1";
   const source = "508 Code embedded policy";
   const document = yield* decodeDocument(source, {
     schemaVersion: 1,
@@ -625,7 +626,7 @@ export const readManagedPolicy = Effect.fn("readManagedPolicy")(function* (
       enableProviderUpdateChecks: { value: false, locked: true },
     },
     limits: {
-      clients: ["desktop", "local-browser"],
+      clients: pairing ? ["local-browser", "remote"] : ["desktop", "local-browser"],
       telemetry: false,
       connect: false,
       linkedEnvironments: false,
