@@ -6,7 +6,7 @@
 
 <p align="center"><a href="#build-the-desktop">Build the desktop</a> · <a href="#what-stays-local">Privacy</a> · <a href="#pair-a-device">Device pairing</a> · <a href="#development">Development</a></p>
 
-**Desktop preview** · Linux x86-64 and Apple Silicon build targets. The Linux setup screen below comes from an offline smoke test in network-isolated Xvfb with the Electron sandbox disabled. Normal sandboxed launch remains unverified. The agent checks failed in that session.
+**Desktop preview** · Linux x86-64 and Apple Silicon build targets. See [Releases](https://github.com/508-dev/t3code/releases) for available downloads. The Linux setup screen below comes from an offline smoke test in network-isolated Xvfb with the Electron sandbox disabled. Normal sandboxed launch remains unverified. The agent checks failed in that session.
 
 ![508 Code showing the agent setup screen during the offline Linux smoke test](.github/readme/508-linux.png)
 
@@ -35,7 +35,7 @@ cd t3code
 
 The script builds this checkout, checks the desktop bootstrap and server policy, and places an AppImage or unsigned arm64 DMG in `release/`. On Linux, make the AppImage executable and open it from your desktop. For a local Ubuntu 26.04 build only, `CODE508_MINIBOX=1 ./build-508.sh` raises the allowed glibc ceiling from 2.39 to 2.43.
 
-Use a fresh profile and a sample project for evaluation. Keep binaries private while upstream artwork and labels remain. Packaging resolves staged dependencies separately, so output can vary between builds.
+Use a fresh profile and a sample project for evaluation. Packaging resolves staged dependencies separately, so output can vary between builds.
 
 ## Pair a device
 
