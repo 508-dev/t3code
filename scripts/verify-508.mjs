@@ -26,15 +26,25 @@ try {
     },
   });
   assert.ok(started);
-  const output = execFileSync(process.execPath, [join(root, "apps/server/dist/bin.mjs"), "policy", "show"], {
-    encoding: "utf8",
-    env: { HOME: home, PATH: process.env.PATH, T3CODE_TELEMETRY_ENABLED: "true", NO_COLOR: "1" },
-  });
+  const output = execFileSync(
+    process.execPath,
+    [join(root, "apps/server/dist/bin.mjs"), "policy", "show"],
+    {
+      encoding: "utf8",
+      env: { HOME: home, PATH: process.env.PATH, T3CODE_TELEMETRY_ENABLED: "true", NO_COLOR: "1" },
+    },
+  );
   assert.match(output, /Managed by 508-dev/);
   assert.ok(output.includes('agentFeedback.mode = "off" (locked)'));
   const limits = JSON.parse(output.slice(output.indexOf("{"), output.lastIndexOf("}") + 1));
   assert.deepEqual(limits.clients, ["desktop", "local-browser"]);
-  for (const key of ["telemetry", "connect", "previewTunnel", "linkedEnvironments", "webhookTasks"]) {
+  for (const key of [
+    "telemetry",
+    "connect",
+    "previewTunnel",
+    "linkedEnvironments",
+    "webhookTasks",
+  ]) {
     assert.equal(limits[key], false);
   }
   assert.deepEqual(limits.updates, { mode: "off", allowNightly: false });
