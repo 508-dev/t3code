@@ -655,6 +655,7 @@ export interface ActiveShellIndexEntry extends Pick<
   | "id"
   | "projectId"
   | "lineage"
+  | "hidden"
   | "delegatedFrom"
   | "settledOverride"
   | "settledAt"
@@ -675,6 +676,7 @@ export type ActiveThreadListEntry = Pick<
   | "projectId"
   | "title"
   | "lineage"
+  | "hidden"
   | "delegatedFrom"
   | "settledOverride"
   | "settledAt"
@@ -2302,6 +2304,7 @@ export function threadShellFromProjection(
     settledOverride: projection.thread.settledOverride,
     settledAt: projection.thread.settledAt,
     unsettledAt: projection.thread.unsettledAt ?? null,
+    ...(projection.thread.hidden ? { hidden: true } : {}),
     snoozedUntil: projection.thread.snoozedUntil ?? null,
     snoozedAt: projection.thread.snoozedAt ?? null,
     pinnedAt: projection.thread.pinnedAt ?? null,
@@ -2620,6 +2623,7 @@ function shellFromState(input: {
     settledOverride: input.state.thread.settledOverride,
     settledAt: input.state.thread.settledAt,
     unsettledAt: input.state.thread.unsettledAt ?? null,
+    ...(input.state.thread.hidden ? { hidden: true } : {}),
     snoozedUntil: input.state.thread.snoozedUntil ?? null,
     snoozedAt: input.state.thread.snoozedAt ?? null,
     pinnedAt: input.state.thread.pinnedAt ?? null,
@@ -12025,6 +12029,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         readonly settled_at: string | null;
         readonly pinned_at: string | null;
         readonly pin_order_key: string | null;
+        readonly hidden: number | null;
         readonly snoozed_until: string | null;
         readonly may_be_live: number;
         readonly has_remote_tasks: number;
@@ -12043,6 +12048,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           ${indexedField("$.settledAt")} AS settled_at,
           ${indexedField("$.pinnedAt")} AS pinned_at,
           ${indexedField("$.pinOrderKey")} AS pin_order_key,
+          CASE WHEN ${indexedField("$.settledOverride")} = 'settled' THEN ${indexedField("$.hidden")} END AS hidden,
           ${indexedField("$.snoozedUntil")} AS snoozed_until,
           -- A superset of isLiveSubagentShell: the sources of its run status, pending request,
           -- and pending background work. Each source is one list for the whole read, found
@@ -12081,6 +12087,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         settledAt: row.settled_at === null ? null : DateTime.makeUnsafe(row.settled_at),
         pinnedAt: row.pinned_at === null ? null : DateTime.makeUnsafe(row.pinned_at),
         pinOrderKey: row.pin_order_key,
+        ...(row.hidden === 1 ? { hidden: true } : {}),
         snoozedUntil: row.snoozed_until === null ? null : DateTime.makeUnsafe(row.snoozed_until),
         mayBeLive: row.may_be_live === 1,
         hasRemoteTasks: row.has_remote_tasks === 1,
@@ -12105,6 +12112,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         readonly delegated_from_title: string | null;
         readonly settled_override: string | null;
         readonly settled_at: string | null;
+        readonly hidden: number | null;
         readonly snoozed_until: string | null;
       }>`
         SELECT
@@ -12122,6 +12130,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           json_extract(t.payload_json, '$.delegatedFrom.title') AS delegated_from_title,
           json_extract(t.payload_json, '$.settledOverride') AS settled_override,
           json_extract(t.payload_json, '$.settledAt') AS settled_at,
+          json_extract(t.payload_json, '$.hidden') AS hidden,
           json_extract(t.payload_json, '$.snoozedUntil') AS snoozed_until
         FROM orchestration_v2_projection_threads t
         WHERE t.deleted_at IS NULL
@@ -12149,6 +12158,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             ? row.settled_override
             : null,
         settledAt: row.settled_at === null ? null : DateTime.makeUnsafe(row.settled_at),
+        ...(row.hidden === 1 ? { hidden: true } : {}),
         snoozedUntil: row.snoozed_until === null ? null : DateTime.makeUnsafe(row.snoozed_until),
         updatedAt: DateTime.makeUnsafe(row.updated_at),
       }));
@@ -12209,6 +12219,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           AND json_extract(t.payload_json, '$.lineage.relationshipToParent') IS NOT 'subagent'
           AND json_extract(t.payload_json, '$.lineage.sideChat') IS NOT 1
           AND json_type(t.payload_json, '$.delegatedFrom') IS NOT 'object'
+          AND json_extract(t.payload_json, '$.hidden') IS NOT 1
           AND json_extract(t.payload_json, '$.settledOverride') = 'settled'
           AND json_extract(t.payload_json, '$.settledAt') IS NOT NULL${
             projectIds === undefined ? sql`` : sql` AND t.project_id IN ${sql.in(projectIds)}`

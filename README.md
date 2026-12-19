@@ -46,3 +46,15 @@ For optional remote access, follow the [508 relay setup](https://github.com/508-
 The default branch `508` contains the full source. Start with [desktop](apps/desktop), [server](apps/server), [web](apps/web) or [shared policy](packages/shared). Run `pnpm exec vp test run packages/shared/src/managedPolicyFile.test.ts` to exercise the policy. Submit changes against `508`.
 
 This independent fork starts at [T3 Code v0.1.16](https://github.com/pingdotgg/t3code/tree/64fe9a63cd58b36bf61ef950796c1a2f7fcfcbff). Bring upstream releases into a review branch and verify policy, packaging and sandboxed launch before merging. T3 Tools, Inc. has no affiliation with this project. See the [MIT license](LICENSE) and [upstream trademark terms](TRADEMARK.md).
+
+## Reviewing upstream releases
+
+Run `./scripts/check-508-upstream.sh <fetched-upstream-ref>` from a committed 508 branch with Git 2.38 or newer. It previews merge conflicts and flags changes to startup, packaging, managed policy and common reporting integrations. Review flagged files manually. This heuristic can miss new reporting paths. Run `./build-508.sh` on the integration branch to check the bundled privacy defaults.
+
+## Workflow features
+
+Right-click a thread and choose **Hide thread** to silence its desktop notifications and move it to **Hidden**. Open that shelf to read or unhide it. Hiding does not stop work or restrict access. MCP callers can create threads with `hidden: true` and use `t3_thread_organize` to hide or unhide them.
+
+For operating MCP sessions, `auth session issue --subject mcp-client` accepts `--runtime-mode-ceiling`. The default remains `approval-required`. Higher modes allow more autonomous actions within the managed policy.
+
+Thanks to Kenneth Ballenegger for the ideas behind thread hiding, project scan isolation and cleanup, MCP permission ceilings, approval summaries and upstream compatibility and telemetry checks.

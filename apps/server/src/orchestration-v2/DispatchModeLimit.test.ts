@@ -43,12 +43,13 @@ const layerTest = Layer.mergeAll(
 
 const supervised = { runtimeMode: "approval-required", interactionMode: "default" } as const;
 
-const createThread = (threadId: ThreadId) =>
+const createThread = (threadId: ThreadId, hidden = false) =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
     yield* orchestrator.dispatch({
       type: "thread.create",
       commandId: CommandId.make(`create:${threadId}`),
+      ...(hidden ? { hidden } : {}),
       threadId,
       projectId: ProjectId.make("project:dispatch-mode-limit"),
       title: "Before",
@@ -62,6 +63,27 @@ const createThread = (threadId: ThreadId) =>
   });
 
 it.layer(layerTest)("DispatchModeLimit", (it) => {
+  it.effect("hidden threads can be restored without archiving or losing their metadata", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const threadId = ThreadId.make("thread:hidden");
+      yield* createThread(threadId, true);
+      assert.equal((yield* projections.getThreadShell(threadId))?.hidden, true);
+      for (const hidden of [false, true]) {
+        yield* orchestrator.dispatch({
+          type: "thread.metadata.update",
+          threadId,
+          commandId: CommandId.make("visibility-" + String(hidden)),
+          hidden,
+        });
+        const shell = yield* projections.getThreadShell(threadId);
+        assert.equal(shell?.hidden ?? false, hidden);
+        assert.equal(shell?.archivedAt, null);
+        assert.equal(shell?.title, "Before");
+      }
+    }),
+  );
   it.effect("refuses a limited command on a thread its user raised, and records nothing", () =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;

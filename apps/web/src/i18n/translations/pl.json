@@ -17295,7 +17295,12 @@
     [
       "count",
       "plural",
-      { "few": "sekundy", "many": "sekund", "one": "sekunda", "other": "sekundy" }
+      {
+        "few": "sekundy",
+        "many": "sekund",
+        "one": "sekunda",
+        "other": "sekundy"
+      }
     ]
   ],
   "ec045fc4902f8611": "Interwał sprawdzania stanu dostawcy",
@@ -25067,5 +25072,14 @@
   "020d18c320e5dd3f": "Przenieś niżej",
   "f706aecb14cff5d5": ["Wejście: ", ["tokens"], ", ", ["cached"], " z pamięci podręcznej"],
   "4dfea773d58f15a8": ["Wejście: ", ["tokens"]],
-  "a9de1f058a7e1f55": ["Wyjście: ", ["tokens"]]
+  "a9de1f058a7e1f55": ["Wyjście: ", ["tokens"]],
+  "21342df7711afeba": "Nie udało się zmienić widoczności wątku",
+  "7929f030d5ef0bef": "Ukryte",
+  "1171da4a5c0db055": "Odkryj",
+  "76f6219bcd88c417": "Ukryj wątek",
+  "9c613f878fa89882": "Zezwolić agentowi na wykonanie tego polecenia?",
+  "8600a04cd0845780": "Zezwolić agentowi na zmianę tych plików?",
+  "bbb2ea930dc07bfd": "Zezwolić agentowi na odczyt tego pliku?",
+  "157ec92117ed0690": "Przyznać aplikacji te uprawnienia?",
+  "76fe9b555cb250d4": "Zezwolić aplikacji na żądanie tych informacji?"
 }

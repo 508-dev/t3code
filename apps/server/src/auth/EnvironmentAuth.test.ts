@@ -1,6 +1,10 @@
 import * as NodePlatformCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { AuthAdministrativeClientScopes, connectDeviceVerificationCode } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  AuthAdministrativeClientScopes,
+  connectDeviceVerificationCode,
+} from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -34,9 +38,12 @@ const layerServerConfig = (overrides?: Partial<ServerConfig.ServerConfig["Servic
     }),
   ).pipe(Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-auth-server-test-" })));
 
-const layerEnvironmentAuth = (overrides?: Partial<ServerConfig.ServerConfig["Service"]>) =>
+const layerEnvironmentAuth = (
+  overrides?: Partial<ServerConfig.ServerConfig["Service"]>,
+  policy?: Parameters<typeof ManagedPolicy.layerTest>[0],
+) =>
   EnvironmentAuth.layer.pipe(
-    Layer.provide(ManagedPolicy.layerTest()),
+    Layer.provide(ManagedPolicy.layerTest(policy)),
     Layer.provideMerge(SqlitePersistence.layerMemory),
     Layer.provide(ServerSecretStore.layer),
     Layer.provide(ServerEnvironment.layerIdentity),
@@ -132,6 +139,42 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
             mode: "web",
             devUrl: new URL("http://127.0.0.1:5173"),
             devAuthToken: Redacted.make("reusable-dev-auth-token-that-is-long-enough"),
+          }),
+        ),
+      ),
+    );
+
+    it.effect("only operating MCP bearer sessions can request a runtime ceiling", () =>
+      Effect.gen(function* () {
+        const auth = yield* EnvironmentAuth.EnvironmentAuth;
+        const input = {
+          subject: "mcp-client",
+          scopes: [AuthOrchestrationOperateScope],
+          runtimeModeCeiling: "auto",
+        } as const;
+        const standard = yield* auth.issueSession({ subject: input.subject, scopes: input.scopes });
+        expect((yield* auth.authenticateMcpClient(makeBearerRequest(standard.token))).access).toBe(
+          "approval-required",
+        );
+        const bearer = yield* auth.issueSession(input);
+        expect((yield* auth.authenticateMcpClient(makeBearerRequest(bearer.token))).access).toBe(
+          "auto",
+        );
+        expect(yield* Effect.isFailure(auth.issueSession({ ...input, subject: "other" }))).toBe(
+          true,
+        );
+        expect(yield* Effect.isFailure(auth.issueSession({ ...input, scopes: [] }))).toBe(true);
+        expect(
+          yield* Effect.isFailure(
+            auth.issueSession({ ...input, runtimeModeCeiling: "full-access" }),
+          ),
+        ).toBe(true);
+      }).pipe(
+        Effect.provide(
+          layerEnvironmentAuth(undefined, {
+            schemaVersion: 1,
+            organization: "Test",
+            limits: { maxRuntimeMode: "auto" },
           }),
         ),
       ),

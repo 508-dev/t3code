@@ -1,4 +1,6 @@
 import {
+  isRuntimeModeAbove,
+  type RuntimeMode,
   AuthAccessTokenType,
   AuthAccessWriteScope,
   AuthMcpClientAccess,
@@ -613,6 +615,7 @@ export class EnvironmentAuth extends Context.Service<
     }) => Effect.Effect<ReadonlyArray<AuthPairingLink>, ServerAuthInternalError>;
     readonly revokePairingLink: (id: string) => Effect.Effect<boolean, ServerAuthInternalError>;
     readonly issueSession: (input?: {
+      readonly runtimeModeCeiling?: RuntimeMode;
       readonly ttl?: Duration.Duration;
       readonly subject?: string;
       readonly scopes?: ReadonlyArray<AuthEnvironmentScope>;
@@ -1416,9 +1419,23 @@ export const make = Effect.gen(function* () {
       );
     });
 
-  const issueSession: EnvironmentAuth["Service"]["issueSession"] = (input) =>
-    sessions
+  const issueSession: EnvironmentAuth["Service"]["issueSession"] = (input) => {
+    const ceiling = input?.runtimeModeCeiling;
+    if (
+      ceiling !== undefined &&
+      (input?.subject !== MCP_CLIENT_SUBJECT ||
+        !(input.scopes ?? AuthStandardClientScopes).includes(AuthOrchestrationOperateScope) ||
+        isRuntimeModeAbove(ceiling, managedPolicy.document?.limits?.maxRuntimeMode))
+    ) {
+      return Effect.fail(
+        new ServerAuthSessionTokenIssueError({
+          cause: "Runtime mode requires an operating MCP client and must respect managed policy.",
+        }),
+      );
+    }
+    return sessions
       .issue({
+        ...(ceiling === undefined ? {} : { runtimeModeCeiling: ceiling }),
         subject: input?.subject ?? DEFAULT_SESSION_SUBJECT,
         method: "bearer-access-token",
         scopes: input?.scopes ?? AuthStandardClientScopes,
@@ -1444,6 +1461,7 @@ export const make = Effect.gen(function* () {
         Effect.mapError((cause) => new ServerAuthSessionTokenIssueError({ cause })),
         Effect.withSpan("EnvironmentAuth.issueSession"),
       );
+  };
 
   const listSessions: EnvironmentAuth["Service"]["listSessions"] = () =>
     sessions.listActive().pipe(

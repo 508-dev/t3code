@@ -1,4 +1,5 @@
 import {
+  RuntimeMode,
   AuthAccessWriteScope,
   AuthRevokePairingLinkInput,
   AuthSessionId,
@@ -296,6 +297,12 @@ const sessionIssueCommand = Command.make("issue", {
   ttl: ttlFlag,
   label: labelFlag,
   subject: subjectFlag,
+  runtimeModeCeiling: Flag.Literals("runtime-mode-ceiling", RuntimeMode.literals).pipe(
+    Flag.withDescription(
+      "Maximum runtime mode for an operating --subject mcp-client session (default approval-required).",
+    ),
+    Flag.optional,
+  ),
   tokenOnly: tokenOnlyFlag,
   json: jsonFlag,
 }).pipe(
@@ -307,6 +314,9 @@ const sessionIssueCommand = Command.make("issue", {
         Effect.gen(function* () {
           const issued = yield* environmentAuth.issueSession({
             scopes: flags.scopes,
+            ...(Option.isSome(flags.runtimeModeCeiling)
+              ? { runtimeModeCeiling: flags.runtimeModeCeiling.value }
+              : {}),
             ...(Option.isSome(flags.ttl) ? { ttl: flags.ttl.value } : {}),
             ...(Option.isSome(flags.label) ? { label: flags.label.value } : {}),
             ...(Option.isSome(flags.subject) ? { subject: flags.subject.value } : {}),

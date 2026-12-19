@@ -11,6 +11,7 @@ export type ThreadActionMenuId =
   | "turn-into-project"
   | "project-settings"
   | "pin"
+  | "hide-thread"
   | "unpin"
   | "settle"
   | "unsettle"
@@ -102,6 +103,7 @@ export function buildDraftActionMenuItems(
 }
 
 export interface ThreadActionMenuState {
+  readonly canHide?: boolean;
   readonly canOperate: boolean;
   /** Settle, snooze and their undo stay available until the host denies the operate scope. */
   readonly canTriage?: boolean;
@@ -373,6 +375,9 @@ export function buildSidebarThreadMenuItems(
   resolve: MessageResolver = m,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   const status: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
+    ...(state.canHide && state.canOperate
+      ? [{ id: "hide-thread" as const, label: resolve(msg("Hide thread")) }]
+      : []),
     ...(state.supports.pinning
       ? [
           state.isPinned
