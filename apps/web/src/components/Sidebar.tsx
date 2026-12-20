@@ -1172,10 +1172,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const threads = useQuietThreadShells(isSearchingThreads);
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
+  const visibleThreads = threads.filter((thread) => !thread.hidden);
   const listedThreads =
     promotingDraftThreadKeys.length === 0
-      ? threads
-      : threads.map((thread) =>
+      ? visibleThreads
+      : visibleThreads.map((thread) =>
           promotingDraftThreadKeys.includes(threadShellKey(thread))
             ? asLaunchingThread(thread)
             : thread,
@@ -1247,6 +1248,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
   const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
+  const hiddenThreads = threads.filter(
+    (thread) =>
+      thread.hidden &&
+      thread.archivedAt === null &&
+      (!scopedProjectKeys || scopedProjectKeys.has(thread.environmentId + ":" + thread.projectId)),
+  );
+  const setHidden = async (threadRef: ScopedThreadRef, hidden: boolean) => {
+    const result = await updateThreadMetadata({
+      environmentId: threadRef.environmentId,
+      input: { threadId: threadRef.threadId, hidden },
+    });
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result))
+      toastManager.add({ type: "error", title: gt`Could not update thread visibility` });
+  };
   const searchEnvironmentLabels =
     environmentLabelById.size > 1
       ? Object.fromEntries(
@@ -2260,6 +2275,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const hasProjectFolders = projectFolders !== null && projectFolders.length > 0;
   // Subscribe to draft content only when an otherwise empty sidebar could toggle its empty state.
   const canShowEmptyState =
+    hiddenThreads.length === 0 &&
     !isSearchingThreads &&
     !hasProjectFolders &&
     pinnedThreads.length + activeThreads.length + workingThreads.length + snoozedThreads.length ===
@@ -3158,6 +3174,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             buildSidebarThreadMenuItems({
+              canHide:
+                serverConfigs.get(thread.environmentId)?.environment.capabilities.threadHiding ===
+                true,
               canOperate: readEnvironmentScope(
                 threadRef.environmentId,
                 AuthOrchestrationOperateScope,
@@ -3243,6 +3262,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "pin":
             attemptPin(threadRef);
+            return;
+          case "hide-thread":
+            await setHidden(threadRef, true);
             return;
           case "unpin":
             attemptUnpin(threadRef);
@@ -4160,6 +4182,42 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 },
                               )}`}
                       </button>
+                    </li>
+                  ) : null}
+                  {hiddenThreads.length > 0 && !isSearchingThreads ? (
+                    <li className="list-none">
+                      <details>
+                        <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-muted-foreground">
+                          {gt`Hidden`} · {hiddenThreads.length}
+                        </summary>
+                        {hiddenThreads.map((thread) => {
+                          const ref = scopeThreadRef(thread.environmentId, thread.id);
+                          return (
+                            <div
+                              className="flex items-center gap-1 px-3 py-1 text-sm"
+                              key={threadShellKey(thread)}
+                            >
+                              <button
+                                type="button"
+                                className="min-w-0 flex-1 truncate text-start hover:underline"
+                                onClick={() => navigateToThread(ref)}
+                              >
+                                {thread.title}
+                              </button>
+                              {readEnvironmentScope(
+                                thread.environmentId,
+                                AuthOrchestrationOperateScope,
+                              ) ? (
+                                <button
+                                  type="button"
+                                  className="text-xs text-muted-foreground hover:text-foreground"
+                                  onClick={() => void setHidden(ref, false)}
+                                >{gt`Unhide`}</button>
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </details>
                     </li>
                   ) : null}
                 </ul>

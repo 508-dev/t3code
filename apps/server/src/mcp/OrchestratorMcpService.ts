@@ -3710,6 +3710,7 @@ const make = Effect.gen(function* () {
               const created = yield* threadManagement
                 .dispatch({
                   type: "thread.create",
+                  ...(request.hidden ? { hidden: true } : {}),
                   createdBy: "agent",
                   creationSource: "mcp",
                   commandId,

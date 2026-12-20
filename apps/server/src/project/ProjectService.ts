@@ -24,7 +24,6 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import * as Semaphore from "effect/Semaphore";
 
 import { withCommandMetrics } from "../observability/Metrics.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
@@ -46,13 +45,9 @@ import { makeIsManagedWorktreePath } from "../worktreesDirectory.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ProjectEnrichmentService from "./ProjectEnrichmentService.ts";
 import { makeIsWorktreeContainer } from "./worktreeContainer.ts";
+import { makeProjectScan } from "../workspace/projectScan.ts";
 import { isWithinRoot } from "../workspace/KnownWorkspaces.ts";
-import {
-  discoverFolders,
-  mergeProjectFolders,
-  projectFolders,
-  sameProjectFolders,
-} from "../workspace/WorkspaceFolders.ts";
+import { mergeProjectFolders, sameProjectFolders } from "../workspace/WorkspaceFolders.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 
 export interface ProjectCreateInput extends ProjectCreatePayload {
@@ -253,7 +248,7 @@ export const make = Effect.gen(function* () {
   const folderSyncDue = new Map<ProjectId, number>();
   const scanningRoots = new Set<string>();
   // Listing forks one sync per project: unbounded, a large catalog starves every other request.
-  const folderScans = yield* Semaphore.make(1);
+  const scanProject = yield* makeProjectScan;
   const syncFolders = Effect.fn("ProjectService.syncFolders")(function* (
     row: ProjectStore.ProjectRow,
   ) {
@@ -263,10 +258,7 @@ export const make = Effect.gen(function* () {
       return;
     scanningRoots.add(row.workspaceRoot);
     folderSyncDue.set(row.projectId, now + FOLDER_SYNC_INTERVAL_MS);
-    const discovered = yield* discoverFolders(row.workspaceRoot).pipe(
-      Effect.provideService(FileSystem.FileSystem, fileSystem),
-      Effect.provideService(Path.Path, path),
-      folderScans.withPermits(1),
+    const discovered = yield* scanProject(row.workspaceRoot).pipe(
       Effect.ensuring(Effect.sync(() => scanningRoots.delete(row.workspaceRoot))),
     );
     if (sameProjectFolders(mergeProjectFolders(discovered, row.trackedFolders), row.trackedFolders))
@@ -341,13 +333,6 @@ export const make = Effect.gen(function* () {
       detail: `${workspaceRoot} holds a repository's worktrees but is not a checkout itself. Add one of its worktrees as the project instead.`,
     });
   });
-  // A folder may be missing from disk: it shows as missing until it is restored or removed.
-  const withDiscovered = (workspaceRoot: string, added: ReadonlyArray<ProjectTrackedFolder>) =>
-    projectFolders({ workspaceRoot, trackedFolders: added }).pipe(
-      Effect.provideService(FileSystem.FileSystem, fileSystem),
-      Effect.provideService(Path.Path, path),
-    );
-
   const normalizeTrackedFolders = Effect.fn("ProjectService.normalizeTrackedFolders")(function* (
     projectId: ProjectId,
     workspaceRoot: string,
@@ -398,7 +383,16 @@ export const make = Effect.gen(function* () {
           ),
         ),
       { discard: true },
-    ).pipe(Effect.andThen(withDiscovered(workspaceRoot, normalized)));
+    ).pipe(
+      Effect.andThen(
+        scanProject(workspaceRoot).pipe(
+          Effect.map((discovered) => mergeProjectFolders(discovered, normalized)),
+          Effect.mapError(
+            (cause) => new ProjectOperationError({ operation: "read-project", projectId, cause }),
+          ),
+        ),
+      ),
+    );
   });
 
   // Git for Windows can't trust an index written inside the distro and rereads every file across the

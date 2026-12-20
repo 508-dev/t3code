@@ -491,6 +491,14 @@ it.effect("a client caller targets any thread within its ceiling and cannot act 
     expect(pinned.isError).toBe(false);
     expect(pinned.structuredContent).toMatchObject({ sequence: 7 });
 
+    for (const action of ["hide", "unhide"]) {
+      const response = yield* call(
+        "t3_thread_organize",
+        { action, threadId: "other-project-thread" },
+        clientScope("auto"),
+      );
+      expect(response.isError).toBe(false);
+    }
     const aboveCeiling = yield* call(
       "t3_thread_organize",
       { action: "pin", threadId: "other-project-thread" },
