@@ -3165,11 +3165,18 @@ export const packWindowsServerAsar = Effect.fn("packWindowsServerAsar")(function
     }
     unpackGlobs.push(`**/${posixPath}`);
   }
+  // ASAR matches absolute filenames without dot:true for unpacking, even when
+  // discovery includes dotfiles. Globstars alone cannot cross a hidden TMPDIR.
+  const hiddenParents = path
+    .resolve(input.sourceDir)
+    .split(path.sep)
+    .filter((part) => part.startsWith(".")).length;
+  const unpackPrefix = "**/.*/".repeat(hiddenParents);
   yield* Effect.tryPromise({
     try: () =>
       createPackageWithOptions(input.sourceDir, input.asarPath, {
         dot: true,
-        unpack: `{${unpackGlobs.join(",")}}`,
+        unpack: `${unpackPrefix}{${unpackGlobs.join(",")}}`,
         // glob 13 (@electron/asar 4) resolves ignores against cwd; anchor them at the source.
         globOptions: {
           cwd: input.sourceDir,
