@@ -9,6 +9,7 @@ import { useActiveNewTask } from "../../state/active-new-task";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import type { ThreadMoveDestination } from "../threads/threadOrder";
 import type { LegendListRef, LegendListState } from "@legendapp/list/react-native";
+import Animated from "react-native-reanimated";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import { THREAD_LIST_ROW_LAYOUT } from "../threads/threadListAnimations";
 import {
@@ -32,7 +33,6 @@ import {
 import {
   Pressable,
   Platform,
-  ScrollView,
   useWindowDimensions,
   View,
   type ScrollViewProps,
@@ -229,15 +229,15 @@ function HomeTopContentSpacer() {
   return <View style={{ height: ANDROID_LIST_TOP_SPACER_HEIGHT }} />;
 }
 
-function HomeScrollView(props: ComponentProps<typeof ScrollView>) {
+function HomeScrollView(props: ComponentProps<typeof Animated.ScrollView>) {
   const primaryColumn = use(NativePrimaryColumnContext);
   const sidebarSurface = usePaneRole() === "sidebar" && primaryColumn !== null;
-  if (Platform.OS !== "ios") return <ScrollView {...props} />;
+  if (Platform.OS !== "ios") return <Animated.ScrollView {...props} />;
 
   // Register the scroll view explicitly; layout and header siblings hide it from UIKit.
   return (
     <ScrollViewMarker style={{ flex: 1 }}>
-      <ScrollView
+      <Animated.ScrollView
         {...props}
         // UIKit's scroll-edge material needs the scroll view's own surface color.
         className={cn(props.className, sidebarSurface ? "bg-drawer" : "bg-screen")}
@@ -1101,6 +1101,7 @@ export function HomeScreen(props: HomeScreenProps) {
                 renderScrollComponent={Platform.OS === "ios" ? renderHomeScrollView : undefined}
                 data={homeListItems}
                 stickyHeaderIndices={workingIndex < 0 ? [] : [workingIndex]}
+                stickyHeaderConfig={{ offset: Platform.OS === "ios" ? contentTopInset : 0 }}
                 renderItem={renderV2Item}
                 keyExtractor={v2KeyExtractor}
                 getItemType={(item) =>
