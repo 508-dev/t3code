@@ -23280,5 +23280,11 @@
   "8600a04cd0845780": "Tillåt agenten att ändra dessa filer?",
   "bbb2ea930dc07bfd": "Tillåt agenten att läsa filen?",
   "157ec92117ed0690": "Ge appen dessa behörigheter?",
-  "76fe9b555cb250d4": "Tillåt appen att begära denna information?"
+  "76fe9b555cb250d4": "Tillåt appen att begära denna information?",
+  "a400c4040bb2a105": "Godkännande",
+  "5b7a10450b9b39b8": "Inga resultat",
+  "8a2bea1df682031d": "Användningsgräns",
+  "cd510d9826cff631": "Fråga",
+  "33db9717f03232b4": "Oläst",
+  "44b7c08477214aeb": "Begäran"
 }

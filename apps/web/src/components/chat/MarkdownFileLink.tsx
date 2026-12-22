@@ -1,3 +1,4 @@
+import { isMacPlatform } from "~/lib/utils";
 import { useNativeFileDrag } from "../../useNativeFileDrag";
 import { useFileMetadata } from "../../hooks/useFileMetadata";
 import { useAssetUrlState } from "../../assets/assetUrls";
@@ -354,6 +355,17 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   const handlePrimaryClick = (event: ReactMouseEvent<HTMLElement>) => {
     event.preventDefault();
     event.stopPropagation();
+    if (
+      onReveal &&
+      event.metaKey &&
+      !event.shiftKey &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      isMacPlatform(navigator.platform)
+    ) {
+      handleRevealInFileManager();
+      return;
+    }
     if (onOpen && shouldOpenMarkdownFileLinkInEditor(event)) {
       handleOpenInEditor();
       return;

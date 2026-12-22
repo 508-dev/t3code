@@ -1,3 +1,5 @@
+import { threadInbox } from "@t3tools/client-runtime/state/thread-status";
+import { AppText } from "../../components/ui/AppText";
 import { useGT, useMessages } from "gt-react-native";
 
 import { useContentTopInset } from "../../components/ui/useBarInset";
@@ -28,6 +30,7 @@ import {
   type ComponentProps,
 } from "react";
 import {
+  Pressable,
   Platform,
   ScrollView,
   useWindowDimensions,
@@ -495,6 +498,22 @@ export function HomeScreen(props: HomeScreenProps) {
     selectedThreadKey,
   });
   const now = useThreadListNow(props.threads);
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const inboxLabels = {
+    approval: gt`Approval`,
+    input: gt`Question`,
+    request: gt`Request`,
+    failed: gt`Failed`,
+    limited: gt`Usage limit`,
+    completed: gt`Done`,
+  };
+  const inbox = threadInbox(props.threads, searchEnvironmentIds, now).filter(
+    ({ thread }) =>
+      !v2ScopedProjectGroup ||
+      v2ScopedProjectGroup.projectRefs.some(
+        (ref) => ref.environmentId === thread.environmentId && ref.projectId === thread.projectId,
+      ),
+  );
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
   const {
     providersByEnvironmentId,
@@ -960,8 +979,48 @@ export function HomeScreen(props: HomeScreenProps) {
           }
         />
       ) : null}
+      {!selectionMode && !hasSearchQuery && inbox.length > 0 && (
+        <View className="px-4">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: inboxOpen }}
+            onPress={() => setInboxOpen(!inboxOpen)}
+            className="min-h-11 justify-center"
+          >
+            <AppText className="font-t3-medium text-primary-text">
+              {inboxOpen ? "▾ " : "▸ "}
+              {gt`Needs attention`} · {inbox.length}
+            </AppText>
+          </Pressable>
+          {inboxOpen &&
+            inbox.map(({ thread, key, kind }) => (
+              <Pressable
+                key={key}
+                accessibilityRole="button"
+                onPress={() => selectThread(thread)}
+                className="py-2"
+              >
+                <AppText numberOfLines={1} className="text-primary-text">
+                  {thread.title}
+                </AppText>
+                <AppText numberOfLines={1} textRole="footnote" className="text-foreground-muted">
+                  {[
+                    inboxLabels[kind],
+                    environmentLabelsById.get(thread.environmentId) ?? thread.environmentId,
+                    v2ProjectTitleByProjectKey.get(
+                      scopedProjectKey(thread.environmentId, thread.projectId),
+                    ),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </AppText>
+              </Pressable>
+            ))}
+        </View>
+      )}
     </>
   );
+  const workingIndex = homeListItems.findIndex((item) => item.type === "v2-working-shelf");
 
   const v2ListEmpty =
     hasSearchQuery && threadSearch.isPending ? (
@@ -1041,6 +1100,7 @@ export function HomeScreen(props: HomeScreenProps) {
                 onTouchCancel={(event) => trackListTouches(event, false)}
                 renderScrollComponent={Platform.OS === "ios" ? renderHomeScrollView : undefined}
                 data={homeListItems}
+                stickyHeaderIndices={workingIndex < 0 ? [] : [workingIndex]}
                 renderItem={renderV2Item}
                 keyExtractor={v2KeyExtractor}
                 getItemType={(item) =>
