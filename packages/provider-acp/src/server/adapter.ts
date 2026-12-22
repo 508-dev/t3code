@@ -692,9 +692,15 @@ export interface AcpAdapterV2Flavor {
     }>;
     readonly finalize: boolean;
   }) => Effect.Effect<{
+    readonly usageSessionIds?: readonly string[];
     readonly entries: ReadonlyArray<AcpSubagentTranscriptEntry>;
     readonly model?: string | undefined;
   }>;
+  readonly readChildUsage?: (
+    ids: readonly string[],
+    fromMs: number,
+    untilMs: number,
+  ) => Effect.Effect<TurnTokenUsage["otherUsage"]>;
   readonly supportsCompaction?: boolean;
   /** Sends `/compact` as a prompt, only to sessions whose advertised commands include `compact`. */
   readonly compactViaAdvertisedCommand?: boolean;
@@ -2368,6 +2374,7 @@ function acpCompletedTurnShouldTerminalizeTool(
 }
 
 interface ActiveAcpSubagent {
+  usageSessionIds?: readonly string[];
   task: OrchestrationV2Subagent;
   readonly rootSessionId: string;
   readonly childThreadId: ThreadId;
@@ -5207,7 +5214,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               const nativeTaskId =
                 subagent.task.nativeTaskRef?.nativeId ?? String(subagent.task.id);
               const siblings = yield* subagentSiblings(subagent);
-              const { entries, model } = yield* readTranscript({
+              const transcript = yield* readTranscript({
                 sessionId: subagent.rootSessionId,
                 nativeTaskId,
                 childSessionId: subagent.childSessionId,
@@ -5216,6 +5223,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 finalize,
               }).pipe(Effect.catchCause(() => Effect.succeed({ entries: [], model: undefined })));
               if (stop !== undefined && (yield* Deferred.isDone(stop))) return false;
+              const { entries, model } = transcript;
+              if ("usageSessionIds" in transcript && transcript.usageSessionIds)
+                subagent.usageSessionIds = transcript.usageSessionIds;
               if (model !== undefined && model !== subagent.task.model) {
                 subagent.task = { ...subagent.task, model, updatedAt: yield* DateTime.now };
                 yield* emitProviderEvent({
@@ -11020,7 +11030,23 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             flavor.executedModel === undefined
               ? undefined
               : yield* flavor.executedModel(context.nativeThreadId);
-          const settledTurn = providerTurnPayload(context, settledStatus, now);
+          const payload = providerTurnPayload(context, settledStatus, now);
+          const childIds = new Set(
+            [...context.subagents.values()].flatMap((child) => child.usageSessionIds ?? []),
+          );
+          childIds.delete(context.nativeThreadId);
+          const otherUsage =
+            flavor.readChildUsage && childIds.size > 0 && payload.turnTokenUsage
+              ? yield* flavor.readChildUsage(
+                  [...childIds],
+                  DateTime.toEpochMillis(context.startedAt),
+                  DateTime.toEpochMillis(now),
+                )
+              : undefined;
+          const settledTurn =
+            otherUsage && payload.turnTokenUsage
+              ? { ...payload, turnTokenUsage: { ...payload.turnTokenUsage, otherUsage } }
+              : payload;
           const turn: OrchestrationV2ProviderTurn =
             executedModel === undefined
               ? settledTurn

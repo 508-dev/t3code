@@ -20,6 +20,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
+import { readChildTurnUsage } from "../Drivers/antigravityUsageReader.ts";
 import { antigravityManagedPath, antigravityProfileRoot } from "./AntigravityProfilePaths.ts";
 import {
   boundAntigravityToolText,
@@ -1080,7 +1081,42 @@ async function resolveAntigravityInvokeRecord(
   }
 }
 
+export const readAntigravityTurnChildren = Effect.fn("readAntigravityTurnChildren")(function* (
+  profileDirectory: string,
+  sessionIds: readonly string[],
+  fromMs: number,
+  untilMs: number,
+) {
+  if (
+    !sessionIds.length ||
+    sessionIds.length > MAX_CHILDREN ||
+    sessionIds.some((id) => !NATIVE_ID.test(id))
+  )
+    return undefined;
+  const files = yield* Effect.tryPromise({
+    try: async () => {
+      const root = await antigravityProfileRoot(profileDirectory);
+      if (root === undefined) return undefined;
+      const result = [];
+      for (const sessionId of sessionIds) {
+        const file = await antigravityManagedPath(
+          root,
+          ["antigravity-acp", "conversations", sessionId + ".db"],
+          "file",
+        );
+        if (!file) return undefined;
+        result.push({ sessionId, path: file.path });
+      }
+      return result;
+    },
+    catch: (cause) => new AntigravityChildWorkReadError({ cause }),
+  });
+  if (!files) return undefined;
+  return yield* readChildTurnUsage(files, fromMs, untilMs);
+});
+
 interface SubagentTranscript {
+  readonly usageSessionIds?: readonly string[];
   readonly entries: ReadonlyArray<AcpSubagentTranscriptEntry>;
   readonly model?: string | undefined;
 }
@@ -1121,6 +1157,7 @@ export const readAntigravitySubagentTranscript = Effect.fn("readAntigravitySubag
         TRANSCRIPT_BYTE_CAP,
         Math.floor(BATCH_TRANSCRIPT_BYTES / Math.max(1, children.length)),
       );
+      const usageSessionIds = children.map((child) => child.conversationId);
       const multiChild = children.length > 1;
       const perChild = await Promise.all(
         children.map(async (child, index) => {
@@ -1144,7 +1181,8 @@ export const readAntigravitySubagentTranscript = Effect.fn("readAntigravitySubag
       // A batch's children share one subagent record, so it names a model only when they agree.
       const models = new Set(perChild.flatMap((child) => child.model ?? []));
       const model = models.size === 1 ? [...models][0] : undefined;
-      if (!multiChild) return { entries: perChild.flatMap((child) => child.entries), model };
+      if (!multiChild)
+        return { usageSessionIds, entries: perChild.flatMap((child) => child.entries), model };
       // Undated entries inherit their child's previous timestamp so the comparator stays total.
       const entries = perChild
         .flatMap((child) => {
@@ -1158,7 +1196,7 @@ export const readAntigravitySubagentTranscript = Effect.fn("readAntigravitySubag
         .map((keyed, position) => ({ ...keyed, position }))
         .sort((left, right) => left.ms - right.ms || left.position - right.position)
         .map(({ entry }) => entry);
-      return { entries, model };
+      return { entries, model, usageSessionIds };
     };
     return yield* Effect.tryPromise({
       try: read,

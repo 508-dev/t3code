@@ -15572,10 +15572,18 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           if (shouldResume) {
             yield* markOpenedNativeThread(nativeThreadId);
           }
+          const recentResults = new Set<string>();
           yield* querySession.messages.pipe(
             Stream.runForEach((message) =>
               sdkMessageLock.withPermits(1)(
                 Effect.gen(function* () {
+                  // Replayed SDK results must not consume a steer or advance the ledger twice.
+                  if (message.type === "result" && message.uuid) {
+                    if (recentResults.has(message.uuid)) return;
+                    recentResults.add(message.uuid);
+                    if (recentResults.size > 256)
+                      recentResults.delete(recentResults.values().next().value!);
+                  }
                   let firstInit = false;
                   if (
                     (message.type === "assistant" || message.type === "user") &&
