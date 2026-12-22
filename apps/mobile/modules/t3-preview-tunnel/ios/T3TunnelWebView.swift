@@ -28,8 +28,7 @@ final class T3TunnelWebView: ExpoView, WKNavigationDelegate {
     guard self.environmentId == nil else { return }
     self.environmentId = environmentId
     T3EnvironmentProxy.forEnvironment(environmentId).attach(self) { [weak self] port in
-      self?.proxyPort = port
-      self?.attachWebView()
+      self?.resumePreview(port)
     }
   }
 
@@ -126,9 +125,24 @@ final class T3TunnelWebView: ExpoView, WKNavigationDelegate {
   // After a failed load the webview may show no page or the previous one, so retry what failed.
   func reload() {
     guard let environmentId else { return reloadPage() }
-    T3EnvironmentProxy.forEnvironment(environmentId).ensureListening { [weak self] _ in
-      self?.reloadPage()
+    T3EnvironmentProxy.forEnvironment(environmentId).ensureListening { [weak self] port in
+      self?.resumePreview(port)
     }
+  }
+
+  private func resumePreview(_ port: UInt16?) {
+    guard let port else {
+      onLoadError([
+        "code": NSURLErrorCannotConnectToHost,
+        "description": "Preview tunnel could not start. Reload to retry.",
+        "url": pendingUrl ?? requestedUrl.map(T3Loopback.shown)?.absoluteString ?? "",
+        "debug": "SOCKS listener unavailable",
+        "cause": "",
+      ])
+      return
+    }
+    proxyPort = port
+    if webView == nil { attachWebView() } else { reloadPage() }
   }
 
   private func reloadPage() {
@@ -264,7 +278,7 @@ private final class T3EnvironmentProxy {
   private var views: [WeakView] = []
   private var listener: T3SocksListener?
   private var port: UInt16?
-  private var waiting: [(UInt16) -> Void] = []
+  private var waiting: [(UInt16?) -> Void] = []
   private var dataStore: WKWebsiteDataStore?
 
   func store(proxyPort: UInt16) -> WKWebsiteDataStore {
@@ -281,13 +295,13 @@ private final class T3EnvironmentProxy {
     return store
   }
 
-  func attach(_ view: T3TunnelWebView, onReady: @escaping (UInt16) -> Void) {
+  func attach(_ view: T3TunnelWebView, onReady: @escaping (UInt16?) -> Void) {
     views = views.filter { $0.view != nil } + [WeakView(view: view)]
     ensureListening(onReady)
   }
 
   /// Starts the listener, or restarts it on its port if iOS tore it down.
-  func ensureListening(_ onReady: @escaping (UInt16) -> Void) {
+  func ensureListening(_ onReady: @escaping (UInt16?) -> Void) {
     if let port, listener?.isListening == true { return onReady(port) }
     waiting.append(onReady)
     guard waiting.count == 1 else { return }
@@ -310,9 +324,19 @@ private final class T3EnvironmentProxy {
       )
     }
     self.listener = listener
+    DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self, weak listener] in
+      guard let self, let listener, self.listener === listener, !self.waiting.isEmpty else { return }
+      self.failStartup()
+    }
     listener.start(
       port: port,
-      onReady: { [weak self] port in DispatchQueue.main.async { self?.ready(port) } },
+      onReady: { [weak self, weak listener] port in
+        DispatchQueue.main.async {
+          guard let self, let listener, self.listener === listener else { return }
+          self.port = port
+          self.finishStartup(port)
+        }
+      },
       onFailed: { [weak self, weak listener] in
         DispatchQueue.main.async {
           guard let self, let listener, self.listener === listener else { return }
@@ -320,8 +344,7 @@ private final class T3EnvironmentProxy {
           // Startup failed before it was ready: try again shortly, then give the waiters up so
           // a later reload starts over instead of queueing behind a listener that never came.
           guard attempt < 4 else {
-            self.listener = nil
-            self.waiting = []
+            self.failStartup()
             return
           }
           DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -335,8 +358,13 @@ private final class T3EnvironmentProxy {
 
   var lastFailure: T3TunnelFailure? { listener?.lastFailure }
 
-  private func ready(_ port: UInt16) {
-    self.port = port
+  private func failStartup() {
+    listener?.stop()
+    listener = nil
+    finishStartup(nil)
+  }
+
+  private func finishStartup(_ port: UInt16?) {
     let waiting = self.waiting
     self.waiting = []
     for onReady in waiting { onReady(port) }

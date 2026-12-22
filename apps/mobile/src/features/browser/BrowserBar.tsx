@@ -301,7 +301,7 @@ function useBrowserBarLayout(inPane: boolean) {
   const columns = use(WorkspaceColumnMetricsContext);
   const barInset = useBarInset();
   const columnTops = [...(columns?.byColumn.values() ?? [])].map((metrics) => metrics.safeArea.top);
-  const paneHeight = Math.max(barInset, ...columnTops);
+  const paneHeight = Math.max(safeTop + NAVIGATION_BAR_HEIGHT, barInset, ...columnTops);
   if (inPane) {
     return {
       rowTop: Math.max(0, paneHeight - NAVIGATION_BAR_HEIGHT),
@@ -314,14 +314,15 @@ function useBrowserBarLayout(inPane: boolean) {
     };
   }
   if (band) {
+    const height = Math.max(band.height, NAVIGATION_BAR_CONTROLS_HEIGHT);
     return {
       rowTop: 0,
-      rowHeight: band.height,
+      rowHeight: height,
       left: band.left,
       right: band.right,
       narrow: true,
       statusTop: safeTop,
-      height: band.height,
+      height,
     };
   }
   return {
