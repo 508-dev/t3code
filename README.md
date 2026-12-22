@@ -41,6 +41,10 @@ Use a fresh profile and a sample project for evaluation. Keep binaries private w
 
 For optional remote access, follow the [508 relay setup](https://github.com/508-dev/t3code-relay) on both devices. From your project directory run `/path/to/t3code/serve-508.sh /path/to/t3code` after building. The separate host uses `~/.508-code-paired` and listens on loopback port 35080. Keep the pairing link private. Paired users can operate your coding environment. Stop the host and both connectors when finished.
 
+Open **Needs attention** in the thread list to review requests across connected environments. Select a thread to answer on its host. Opening an item does not approve it. Inspired by Kenneth Ballenegger’s decision inbox and Paseo Action Inbox.
+
+For mobile previews on a trusted paired host, launch it with `CODE508_PREVIEW_TUNNEL=1 /path/to/t3code/serve-508.sh /path/to/t3code`. This lets paired clients reach services on that host’s loopback interface. Restart without the variable to disable it. Desktop keeps preview tunnels disabled.
+
 ## Development
 
 The default branch `508` contains the full source. Start with [desktop](apps/desktop), [server](apps/server), [web](apps/web) or [shared policy](packages/shared). Run `pnpm exec vp test run packages/shared/src/managedPolicyFile.test.ts` to exercise the policy. Submit changes against `508`.

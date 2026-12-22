@@ -41,6 +41,7 @@ import {
   readAntigravityPendingReply,
   readAntigravityPromptBackgroundActivity,
   readAntigravitySubagentTranscript,
+  readAntigravityTurnChildren,
 } from "../../provider/acp/AntigravityChildWork.ts";
 import { readAntigravityClientTextFile } from "../../provider/acp/AntigravityClientFiles.ts";
 import { watchAntigravityPromptOutcome } from "../../provider/acp/AntigravityTurnOutcome.ts";
@@ -405,6 +406,11 @@ export function makeAntigravityAcpAdapterFlavor(
           toolMayChangeOutlivingSubagents: antigravityToolMayChangeOutlivingSubagents,
           outlivingSubagentsAtWork: ({ sessionId }) =>
             readAntigravityDetachedChildrenAtWork({ profileDirectory, rootSessionId: sessionId }),
+          readChildUsage: (ids, fromMs, untilMs) =>
+            readAntigravityTurnChildren(profileDirectory, ids, fromMs, untilMs).pipe(
+              Effect.timeout("500 millis"),
+              Effect.orElseSucceed(() => undefined),
+            ),
           readSubagentTranscript: ({
             sessionId,
             nativeTaskId,

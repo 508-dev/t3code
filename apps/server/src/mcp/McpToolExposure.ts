@@ -114,29 +114,28 @@ export const make = (
         .slice(0, MAX_RESULTS)
         .map((match) => match.tool);
       if (options?.mode === "deferred-proxy") {
+        // Reserve names before spending the response budget on schemas. A large
+        // first result must not make the other matching tools undiscoverable.
         const results: Array<ListedTool> = [];
-        for (const tool of found) {
-          const withSchema: ListedTool = {
-            name: tool.name,
-            description: tool.description,
-            inputSchema: tool.inputSchema,
-          };
-          if (utf8Bytes({ tools: [...results, withSchema] }) <= MAX_PROXY_SCHEMA_BYTES) {
-            results.push(withSchema);
-            continue;
-          }
-          const compact: ListedTool = { name: tool.name, description: tool.description };
-          if (utf8Bytes({ tools: [...results, compact] }) <= MAX_PROXY_SCHEMA_BYTES) {
+        for (const { name, description } of found) {
+          const compact = { name, description: description.slice(0, 120) };
+          if (utf8Bytes({ tools: [...results, compact] }) <= MAX_PROXY_SCHEMA_BYTES)
             results.push(compact);
-            continue;
+        }
+        for (const [index, compact] of results.entries()) {
+          const tool = found.find((candidate) => candidate.name === compact.name);
+          if (!tool) continue;
+          const full = { name: tool.name, description: tool.description };
+          for (const candidate of [
+            { ...full, inputSchema: tool.inputSchema },
+            full,
+            { ...compact, inputSchema: tool.inputSchema },
+          ]) {
+            if (utf8Bytes({ tools: results.with(index, candidate) }) <= MAX_PROXY_SCHEMA_BYTES) {
+              results[index] = candidate;
+              break;
+            }
           }
-          if (results.length === 0) {
-            results.push({
-              name: tool.name,
-              description: `${tool.description.slice(0, 200)} (Truncated: exceeds response budget.)`,
-            });
-          }
-          break;
         }
         return results;
       }

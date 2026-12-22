@@ -820,6 +820,41 @@ const resolveCandidates = Effect.fn("readAntigravityUsage.resolveCandidates")(fu
   return files as readonly AntigravityUsageFile[];
 });
 
+// Resolve duplicate step/generation identities across the entire sibling set
+// before applying the turn window. A file timestamp cannot date a model call.
+export const readChildTurnUsage = Effect.fn("readChildTurnUsage")(function* (
+  children: readonly { sessionId: string; path: string }[],
+  fromMs: number,
+  untilMs: number,
+) {
+  const pending = [];
+  for (const { path, sessionId } of children) {
+    const data = yield* readDatabase(path, sessionId, 0);
+    if (!data) return undefined;
+    pending.push({
+      root: "",
+      path,
+      data: {
+        ...data,
+        candidates: data.candidates.filter(
+          (item) => item.timestampQuality === 2 && item.keys.length > 0,
+        ),
+      },
+    });
+  }
+  const files = yield* resolveCandidates(pending);
+  let inputTokens = 0;
+  let outputTokens = 0;
+  for (const file of files)
+    for (const { timestampMs, totals } of file.records) {
+      if (timestampMs < fromMs || timestampMs > untilMs) continue;
+      inputTokens +=
+        totals.uncachedInputTokens + totals.cachedInputTokens + totals.cacheCreationTokens;
+      outputTokens += totals.outputTokens;
+    }
+  return inputTokens + outputTokens > 0 ? { inputTokens, outputTokens } : undefined;
+});
+
 function filterFilesBySinceMs(
   files: readonly AntigravityUsageFile[],
   sinceMs: number,

@@ -22,7 +22,7 @@ import { applyShellStreamEvent } from "./shellReducer.ts";
 import { canSnooze, effectiveSnoozed } from "./threadSettled.ts";
 import { isThreadWorking } from "./threadInbox.ts";
 import { filterVisibleThreadListThreads } from "./threadList.ts";
-import { resolveThreadListStatus } from "./threadStatus.ts";
+import { threadInbox, resolveThreadListStatus } from "./threadStatus.ts";
 import { childThreadInputsTitle, createEnvironmentThreadShellAtoms } from "./threadShell.ts";
 
 const environmentId = EnvironmentId.make("environment-v2");
@@ -525,6 +525,67 @@ describe("v2 thread shell lists", () => {
     const done = child(null);
     expect(done.runtime).toBeNull();
     expect(resolveThreadListStatus(done)).toBe("ready");
+  });
+
+  it("scopes inbox decisions to the connected owner and the specific request", () => {
+    const local = {
+      ...presentThreadShell(environmentId, v2ThreadShell),
+      hasPendingUserInput: true,
+    };
+    const remote = {
+      ...local,
+      environmentId: remoteEnvironmentId,
+      hasPendingApprovals: true,
+      source: {
+        ...local.source,
+        pendingRuntimeRequest: {
+          id: RuntimeRequestId.make("first"),
+          kind: "user_input" as const,
+          createdAt: v2Now,
+        },
+      },
+    };
+    const now = "2026-01-01T00:00:00Z";
+    const hosts = [environmentId, remoteEnvironmentId];
+    expect(
+      threadInbox([{ ...remote, snoozedUntil: "2099-01-01T00:00:00Z" }], hosts, now),
+    ).toHaveLength(1);
+    const both = threadInbox([local, remote], hosts, now);
+    expect(both.map((item) => item.kind)).toEqual(["approval", "input"]);
+    expect(threadInbox([local, remote], [environmentId], now)).toEqual(both.slice(1));
+    expect(
+      threadInbox(
+        [
+          {
+            ...remote,
+            source: {
+              ...remote.source,
+              pendingRuntimeRequest: {
+                ...remote.source.pendingRuntimeRequest,
+                id: RuntimeRequestId.make("next"),
+              },
+            },
+          },
+        ],
+        hosts,
+        now,
+      )[0]?.key,
+    ).not.toEqual(both[0]?.key);
+    expect(
+      threadInbox(
+        [
+          { ...remote, hidden: true },
+          {
+            ...local,
+            pendingUserInputAt: now,
+            snoozedAt: now,
+            snoozedUntil: "2099-01-01T00:00:00Z",
+          },
+        ],
+        hosts,
+        now,
+      ),
+    ).toEqual([]);
   });
 
   it("asks for input while the agent waits on work only the user can finish", () => {

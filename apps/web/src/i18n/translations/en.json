@@ -23139,5 +23139,11 @@
   "8600a04cd0845780": "Allow the agent to change these files?",
   "bbb2ea930dc07bfd": "Allow the agent to read this file?",
   "157ec92117ed0690": "Grant the app these permissions?",
-  "76fe9b555cb250d4": "Allow the app to request this information?"
+  "76fe9b555cb250d4": "Allow the app to request this information?",
+  "a400c4040bb2a105": "Approval",
+  "5b7a10450b9b39b8": "No results",
+  "8a2bea1df682031d": "Usage limit",
+  "cd510d9826cff631": "Question",
+  "33db9717f03232b4": "Unread",
+  "44b7c08477214aeb": "Request"
 }
