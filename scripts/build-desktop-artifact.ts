@@ -963,6 +963,7 @@ interface ResolvedBuildOptions {
 }
 
 interface StagePackageJson {
+  readonly productName: string;
   readonly name: string;
   readonly version: string;
   readonly buildVersion: string;
@@ -4121,7 +4122,9 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
       ? path.join(stageAppDir, WINDOWS_SERVER_RESOURCE_SOURCE_DIR, WINDOWS_SERVER_ASAR_RESOURCE)
       : undefined;
   const stagePackageJson: StagePackageJson = {
-    name: "t3code",
+    // Electron chooses the macOS Safe Storage service before the desktop runtime sets its name.
+    name: "508-code",
+    productName: "508 Code",
     version: appVersion,
     buildVersion: appVersion,
     t3codeCommitHash: commitHash,
