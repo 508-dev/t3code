@@ -1,11 +1,19 @@
 // Verify the built desktop bootstrap and exercise the actual bundled policy reader.
-import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { readFileSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { runInNewContext } from "node:vm";
-import { fileURLToPath } from "node:url";
+import * as NodeAssert from "node:assert/strict";
+import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import * as NodeVM from "node:vm";
+import * as NodeURL from "node:url";
+
+const assert = NodeAssert;
+const { execFileSync } = NodeChildProcess;
+const { readFileSync, mkdtempSync, rmSync } = NodeFS;
+const { tmpdir } = NodeOS;
+const { join } = NodePath;
+const { runInNewContext } = NodeVM;
+const { fileURLToPath } = NodeURL;
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const home = mkdtempSync(join(tmpdir(), "508-check-"));
@@ -26,6 +34,14 @@ try {
     },
   });
   assert.ok(started);
+  for (const entry of ["main.cjs", "preload.cjs"]) {
+    const bundle = readFileSync(join(root, "apps/desktop/dist-electron", entry), "utf8");
+    assert.ok(bundle.includes("desktop:relay-devices"), "Missing private relay IPC in " + entry);
+    assert.ok(
+      !bundle.includes("RELAY_HANDSHAKES_PER_MINUTE"),
+      "Broker policy must stay outside the desktop",
+    );
+  }
   const output = execFileSync(
     process.execPath,
     [join(root, "apps/server/dist/bin.mjs"), "policy", "show"],

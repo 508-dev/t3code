@@ -27,7 +27,7 @@ export class DesktopManagedPolicy extends Context.Service<
   DesktopManagedPolicy,
   {
     /** The policy on this machine, undefined without one; fails when it cannot be used. */
-    readonly read: Effect.Effect<FoundPolicy, ManagedPolicyFileError>;
+    readonly read: Effect.Effect<FoundPolicy | undefined, ManagedPolicyFileError>;
   }
 >()("@t3tools/desktop/app/DesktopManagedPolicy") {}
 

@@ -1,3 +1,4 @@
+import { useRelayRoute } from "./RelayDevices";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { SessionPermissions } from "./SessionPermissions";
 import {
@@ -246,8 +247,13 @@ export function SavedBackendListRow({
       (lastDescriptor === undefined ? null : { environment: lastDescriptor }),
   );
   const routeCount = connectionRoutes(environment.entry).length;
+  const relayRoute = useRelayRoute(
+    isConnected && prepared._tag === "Some" && connectedTarget?._tag === "BearerConnectionTarget"
+      ? prepared.value.httpBaseUrl
+      : null,
+  );
   const subtitleText = [
-    environmentTransportLabel(environment, connectedTarget, messages),
+    relayRoute ?? environmentTransportLabel(environment, connectedTarget, messages),
     // The headline below names the failure in full.
     diagnosis ? null : resumingServerUpdate ? gt`Restarting` : status.text,
     enabled && versionMismatch ? serverVersion : null,

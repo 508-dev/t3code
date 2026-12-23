@@ -41,6 +41,16 @@ Use a fresh profile and a sample project for evaluation. Keep binaries private w
 
 For optional remote access, follow the [508 relay setup](https://github.com/508-dev/t3code-relay) on both devices. From your project directory run `/path/to/t3code/serve-508.sh /path/to/t3code` after building. The separate host uses `~/.508-code-paired` and listens on loopback port 35080. Keep the pairing link private. Paired users can operate your coding environment. Stop the host and both connectors when finished.
 
+### Private team relay on Mac
+
+1. Start the paired Linux host above and [enroll its host profile](https://github.com/508-dev/t3code-relay/blob/6ef73604e8b1f744e0664f09f386e22fe93c110a/docs/managed.md). Each pair needs a new profile.
+2. On the Mac, open **Settings → Environments → Add Environment → 508 Relay**. Give the connection a name and use your operator’s HTTPS address. The proposed 508 address is a placeholder until rollout. Verify the address before registering.
+3. Sign in through the browser, confirm your devices, compare the fingerprints, then approve your own pair. Check both local trust prompts. No administrator ticket or Devbox account is required.
+4. Select **Pair with 508 Code**. Enter the separate application pairing code from the host. For an existing environment use **Add route** to verify the same environment ID. Grant application access only to a trusted host.
+5. **Automatic** tries direct Tailscale first on each new stream, then the private encrypted broker. **Direct only** and **Relay only** restrict the transport. SSH stays independent. Changing modes closes existing streams. Pause stops this connector, while revocation in the portal retires the pair. Neither removes separate application or SSH grants.
+
+The native connector stores a distinct profile per pair in Electron user data. The MIT-licensed connector sources under `apps/desktop/vendor/relay` come from [508 Relay](https://github.com/508-dev/t3code-relay). Only the endpoint code is included. Keep the license, reapply the Node namespace import style and omit broker and allowlist functions when updating.
+
 ## Development
 
 The default branch `508` contains the full source. Start with [desktop](apps/desktop), [server](apps/server), [web](apps/web) or [shared policy](packages/shared). Run `pnpm exec vp test run packages/shared/src/managedPolicyFile.test.ts` to exercise the policy. Submit changes against `508`.

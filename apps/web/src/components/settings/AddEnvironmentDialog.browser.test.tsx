@@ -139,3 +139,36 @@ describe("AddEnvironmentDialog", () => {
     await expectDefaultModeAfterReopen();
   });
 });
+
+it("keeps application consent separate from an approved 508 Relay connection", async () => {
+  mocks.connectPairing.mockClear();
+  const relayDevices = vi.fn(async () => [
+    {
+      id: "mac",
+      origin: "https://relay.508.dev",
+      name: "Studio Mac",
+      mode: "auto",
+      state: "ready",
+      port: 49152,
+      route: "relay",
+      pin: "fingerprint",
+    },
+  ]);
+  using _bridge = stubGlobal("desktopBridge", { relayDevices });
+  await using _screen = await render(<Owner />);
+  await userEvent.click(page.getByRole("button", { name: "Add environment" }));
+  await userEvent.click(page.getByRole("button", { name: /508 Relay/ }));
+  await expect.element(page.getByText("Ready for application pairing")).toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: "Pair with 508 Code" }));
+  await expect
+    .element(page.getByPlaceholder("backend.example.com"))
+    .toHaveValue("http://127.0.0.1:49152");
+  expect(mocks.connectPairing).not.toHaveBeenCalled();
+  await userEvent.fill(page.getByPlaceholder("PAIRCODE"), "PAIRCODE");
+  await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Add environment" }));
+  await vi.waitFor(() => expect(mocks.connectPairing).toHaveBeenCalledOnce());
+  expect(mocks.connectPairing.mock.calls[0]![0]).toMatchObject({
+    host: "http://127.0.0.1:49152",
+    pairingCode: "PAIRCODE",
+  });
+});
