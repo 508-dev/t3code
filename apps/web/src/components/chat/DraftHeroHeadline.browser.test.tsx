@@ -1,3 +1,4 @@
+import "../../index.css";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { ProjectId, WS_METHODS } from "@t3tools/contracts";
@@ -80,4 +81,43 @@ it("starting without a project moves focus to the newly mounted No project trigg
     expect(document.activeElement).toBe(trigger);
   });
   await expect.element(page.getByRole("combobox", { name: "No project" })).toHaveFocus();
+
+  const trigger = page.getByRole("combobox", { name: "No project" });
+  vi.stubGlobal("desktopBridge", {
+    ...window.desktopBridge,
+    getHostEnvironmentId: async () => ENVIRONMENT_ID,
+    t3Catalogue: async () => ({
+      projects: [
+        {
+          id: "t3",
+          title: "Travel guides",
+          path: "/workspace/guides",
+          available: true,
+          existing: false,
+        },
+      ],
+      appearance: {},
+      shortcuts: [],
+      warnings: [],
+    }),
+  });
+  try {
+    await trigger.click();
+    await expect.element(page.getByText("Travel guides", { exact: true }).first()).toBeVisible();
+    const receive = vi.fn(() => Effect.succeed({}));
+    using _rpc = answerRpc(WS_METHODS.projectsMutate, receive);
+    await page.getByText("Travel guides", { exact: true }).first().click();
+    await vi.waitFor(() =>
+      expect(receive).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "project.create",
+          title: "Travel guides",
+          workspaceRoot: "/workspace/guides",
+          createWorkspaceRootIfMissing: false,
+        }),
+      ),
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
