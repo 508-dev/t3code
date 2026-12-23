@@ -1,3 +1,5 @@
+import { useT3Picker } from "../T3Import";
+import type { Project } from "../../types";
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import type { DraftId } from "~/composerDraftStore";
 import { useComposerDraftStore } from "~/composerDraftStore";
@@ -305,7 +307,7 @@ function DraftHeroProjectPicker({
   readonly environmentMachineById: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>;
   readonly keybindings: ResolvedKeybindingsConfig;
   readonly scratchWorkspaceRootFor: (environmentId: EnvironmentId) => string | null;
-  readonly onSelectProject: (project: SidebarProjectPickerEntry["targetProject"]) => void;
+  readonly onSelectProject: (project: Project) => void;
   readonly onOpenAddProject: () => void;
 }) {
   const gt = useGT();
@@ -337,8 +339,13 @@ function DraftHeroProjectPicker({
     : [];
   // The active project always leads buildSidebarProjectPickerEntries, so seeding it while closed
   // lets Base UI resolve selectedIndex = 0 before open without building every picker entry.
+  const t3 = useT3Picker(pickerOpen, onSelectProject);
   const baseKeys: readonly string[] = hasPopupContent
-    ? [...menuEntries.map(({ group }) => group.projectKey), ADD_PROJECT_VALUE]
+    ? [
+        ...menuEntries.map(({ group }) => group.projectKey),
+        ADD_PROJECT_VALUE,
+        ...t3.available.keys(),
+      ]
     : activeProjectKey.length > 0
       ? [activeProjectKey]
       : EMPTY_STRING_LIST;
@@ -352,6 +359,8 @@ function DraftHeroProjectPicker({
       ? orderedKeys
       : orderedKeys.filter((key) => {
           if (key === ADD_PROJECT_VALUE) return false;
+          const imported = t3.available.get(key);
+          if (imported) return baseFilter.contains(imported.title, pickerSearch);
           const entry = projectEntryByKey.get(key);
           return (
             entry !== undefined &&
@@ -361,7 +370,7 @@ function DraftHeroProjectPicker({
   const labelForKey = (key: string) =>
     key === ADD_PROJECT_VALUE
       ? gt`Add project`
-      : (projectEntryByKey.get(key)?.group.displayName ?? key);
+      : (projectEntryByKey.get(key)?.group.displayName ?? t3.available.get(key)?.title ?? key);
   const selectedKey =
     activeProjectKey.length > 0 && orderedKeys.includes(activeProjectKey) ? activeProjectKey : null;
   const initialSelectedIndex =
@@ -376,6 +385,11 @@ function DraftHeroProjectPicker({
     combobox.clearHighlight();
     if (key === ADD_PROJECT_VALUE) {
       onOpenAddProject();
+      return;
+    }
+    const candidate = t3.available.get(key);
+    if (candidate) {
+      t3.select(candidate);
       return;
     }
     const entry = projectEntryByKey.get(key);
@@ -470,47 +484,56 @@ function DraftHeroProjectPicker({
           renderItem={(key, index) => {
             const label = labelForKey(key);
             const entry = projectEntryByKey.get(key);
+            const firstImport =
+              t3.available.has(key) && !t3.available.has(filteredKeys[index - 1] ?? "");
             return (
-              <ComboboxItem
-                key={key}
-                index={index}
-                aria-posinset={index + 1}
-                aria-setsize={filteredKeys.length}
-                hideIndicator
-                value={key}
-              >
-                {key === ADD_PROJECT_VALUE ? (
-                  <FolderPlusIcon className="size-4 shrink-0" />
-                ) : entry ? (
-                  <ProjectFavicon
-                    project={entry.group}
-                    fallbackProjects={groupIconFallbacks(entry.group.memberProjects, entry.group)}
-                    className="size-4 shrink-0"
-                    defer
-                  />
+              <>
+                {firstImport ? (
+                  <div className="border-t px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground">
+                    <T>Available from T3 Code</T>
+                  </div>
                 ) : null}
-                <SharedTooltipTrigger
-                  render={<span className="min-w-0 flex-1 text-sm" />}
-                  label={label}
+                <ComboboxItem
+                  key={key}
+                  index={index}
+                  aria-posinset={index + 1}
+                  aria-setsize={filteredKeys.length}
+                  hideIndicator
+                  value={key}
                 >
-                  <DraftProjectName value={label} />
-                </SharedTooltipTrigger>
-                {entry && canPinProjectGroup(entry.group) ? (
-                  <ProjectPinButton
-                    name={entry.group.displayName}
-                    pinned={entry.group.pinned}
-                    shortcutLabel={pinShortcutLabel}
-                    onToggle={() => toggleProjectGroupPin(entry.group)}
-                  />
-                ) : null}
-                {entry && showProjectEnvironments ? (
-                  <ProjectEnvironmentBadge
-                    group={entry.group}
-                    primaryEnvironmentId={primaryEnvironmentId}
-                    machineByEnvironmentId={environmentMachineById}
-                  />
-                ) : null}
-              </ComboboxItem>
+                  {key === ADD_PROJECT_VALUE || t3.available.has(key) ? (
+                    <FolderPlusIcon className="size-4 shrink-0" />
+                  ) : entry ? (
+                    <ProjectFavicon
+                      project={entry.group}
+                      fallbackProjects={groupIconFallbacks(entry.group.memberProjects, entry.group)}
+                      className="size-4 shrink-0"
+                      defer
+                    />
+                  ) : null}
+                  <SharedTooltipTrigger
+                    render={<span className="min-w-0 flex-1 text-sm" />}
+                    label={label}
+                  >
+                    <DraftProjectName value={label} />
+                  </SharedTooltipTrigger>
+                  {entry && canPinProjectGroup(entry.group) ? (
+                    <ProjectPinButton
+                      name={entry.group.displayName}
+                      pinned={entry.group.pinned}
+                      shortcutLabel={pinShortcutLabel}
+                      onToggle={() => toggleProjectGroupPin(entry.group)}
+                    />
+                  ) : null}
+                  {entry && showProjectEnvironments ? (
+                    <ProjectEnvironmentBadge
+                      group={entry.group}
+                      primaryEnvironmentId={primaryEnvironmentId}
+                      machineByEnvironmentId={environmentMachineById}
+                    />
+                  ) : null}
+                </ComboboxItem>
+              </>
             );
           }}
         />

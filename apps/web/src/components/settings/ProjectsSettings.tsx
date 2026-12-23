@@ -1,3 +1,4 @@
+import { T3ImportButton } from "../T3Import";
 import { EnvironmentId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
@@ -47,6 +48,9 @@ export function ProjectsSettings() {
       (scope.reason === "project-missing" || scope.reason === "checkout-missing"));
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <div className="self-end px-4 empty:hidden">
+        <T3ImportButton />
+      </div>
       {value.project && projectScope ? (
         <ProjectSettingsPanel
           projectKey={value.project}

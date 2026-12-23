@@ -1124,6 +1124,8 @@ export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
 export interface DesktopBridge {
+  t3Catalogue?: () => Promise<import("./t3Profile.ts").T3Catalogue | null>;
+  t3Archive?: (projects: readonly string[]) => Promise<import("./t3Profile.ts").T3Archive>;
   isCustomFrontend?: () => boolean;
   restoreBundledFrontend?: () => Promise<void>;
   chooseCustomFrontend?: () => Promise<void>;
