@@ -1,7 +1,8 @@
+import { RelayDevices, RELAY_PRODUCT_NAME } from "./RelayDevices";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import { pipe } from "effect/Function";
-import { ChevronsLeftRightEllipsisIcon, PlusIcon, TerminalIcon } from "lucide-react";
+import { ChevronsLeftRightEllipsisIcon, NetworkIcon, PlusIcon, TerminalIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
@@ -122,7 +123,7 @@ export function AddEnvironmentDialog({
     }
     return keys;
   })();
-  const [savedBackendMode, setSavedBackendMode] = useState<"remote" | "ssh">("remote");
+  const [savedBackendMode, setSavedBackendMode] = useState<"remote" | "ssh" | "relay508">("remote");
   const [savedBackendHost, setSavedBackendHost] = useState(prefill?.host ?? "");
   const [savedBackendPairingCode, setSavedBackendPairingCode] = useState("");
   const [savedBackendSshHost, setSavedBackendSshHost] = useState("");
@@ -380,7 +381,7 @@ export function AddEnvironmentDialog({
     setSavedBackendHost(value);
   };
   const renderConnectionModeCard = (input: {
-    readonly mode: "remote" | "ssh";
+    readonly mode: "remote" | "ssh" | "relay508";
     readonly title: string;
     readonly description: string;
     readonly icon?: ReactNode;
@@ -391,6 +392,7 @@ export function AddEnvironmentDialog({
         type="button"
         aria-pressed={selected}
         className={cn(
+          desktopBridge?.relayDevices && "flex-col",
           "group flex min-h-24 items-start gap-3 rounded-lg border p-4 text-left",
           selected
             ? "border-primary/50 bg-primary/5 forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2 forced-colors:focus-visible:outline-4 forced-colors:focus-visible:-outline-offset-4"
@@ -698,7 +700,21 @@ export function AddEnvironmentDialog({
         </DialogHeader>
         <DialogPanel>
           <div className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div
+              className={
+                desktopBridge?.relayDevices
+                  ? "grid gap-3 sm:grid-cols-3"
+                  : "grid gap-3 sm:grid-cols-2"
+              }
+            >
+              {desktopBridge?.relayDevices
+                ? renderConnectionModeCard({
+                    mode: "relay508",
+                    icon: <NetworkIcon aria-hidden className="size-4" />,
+                    title: RELAY_PRODUCT_NAME,
+                    description: gt`Use your approved computers.`,
+                  })
+                : null}
               {renderConnectionModeCard({
                 mode: "remote",
                 title: gt`Remote link`,
@@ -715,7 +731,19 @@ export function AddEnvironmentDialog({
                 : null}
             </div>
             <AnimatedHeight>
-              {savedBackendMode === "ssh" ? renderSshFields() : renderRemoteModeBody()}
+              {savedBackendMode === "relay508" ? (
+                <RelayDevices
+                  onUse={(address) => {
+                    setSavedBackendHost(address);
+                    setSavedBackendPairingCode("");
+                    setSavedBackendMode("remote");
+                  }}
+                />
+              ) : savedBackendMode === "ssh" ? (
+                renderSshFields()
+              ) : (
+                renderRemoteModeBody()
+              )}
             </AnimatedHeight>
           </div>
         </DialogPanel>

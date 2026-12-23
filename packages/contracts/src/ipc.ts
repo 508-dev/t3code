@@ -1123,6 +1123,34 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
+export const RelayDeviceMode = Schema.Literals(["auto", "direct", "relay"]);
+export const RelayDeviceAction = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("list") }),
+  Schema.Struct({ type: Schema.Literal("add"), origin: Schema.String, name: Schema.String }),
+  Schema.Struct({ type: Schema.Literals(["review", "portal", "pause"]), id: Schema.String }),
+  Schema.Struct({ type: Schema.Literal("mode"), id: Schema.String, mode: RelayDeviceMode }),
+]);
+export type RelayDeviceAction = typeof RelayDeviceAction.Type;
+export const RelayDevice = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  origin: Schema.String,
+  pin: Schema.String,
+  mode: RelayDeviceMode,
+  port: Schema.NullOr(PortSchema),
+  state: Schema.Literals([
+    "ready",
+    "pending",
+    "review",
+    "expired",
+    "no-direct",
+    "paused",
+    "unavailable",
+  ]),
+  route: Schema.NullOr(Schema.Literals(["relay", "direct"])),
+});
+export type RelayDevice = typeof RelayDevice.Type;
+
 export interface DesktopBridge {
   isCustomFrontend?: () => boolean;
   restoreBundledFrontend?: () => Promise<void>;
@@ -1175,6 +1203,7 @@ export interface DesktopBridge {
   setClientSettings: (settings: ClientSettings) => Promise<void>;
   getConnectionCatalog: () => Promise<string | null>;
   setConnectionCatalog: (catalog: string, sshTunnelClaim?: string) => Promise<boolean>;
+  relayDevices?: (action: RelayDeviceAction) => Promise<readonly RelayDevice[]>;
   discoverSshHosts: () => Promise<readonly DesktopDiscoveredSshHost[]>;
   resolveSshHost: (alias: string) => Promise<DesktopSshEnvironmentTarget>;
   requestSnapShotPermissions: (includeAccessibility: boolean) => Promise<void>;

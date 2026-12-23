@@ -369,6 +369,15 @@ describe("508 Code effective policy", () => {
         assert.equal(document.limits?.telemetry, false);
         assert.equal(document.limits?.connect, false);
         assert.equal(document.limits?.updates?.mode, "off");
+        const paired = yield* readManagedPolicy(platform).pipe(
+          Effect.provide(machine({}, {}, {})),
+          Effect.provideService(HostProcess.Environment, { CODE508_PAIRED_HOST: "1" }),
+        );
+        assert.deepStrictEqual(paired.document.limits?.clients, ["local-browser", "remote"]);
+        assert.equal(paired.document.limits?.connect, false);
+        assert.equal(paired.document.limits?.telemetry, false);
+        assert.equal(paired.document.limits?.linkedEnvironments, false);
+        assert.equal(paired.document.limits?.previewTunnel, false);
         const conflict = yield* readManagedPolicy(platform).pipe(
           Effect.provide(machine({ [managedPolicyPath(platform)]: policy }, {}, {})),
           Effect.flip,
