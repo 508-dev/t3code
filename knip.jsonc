@@ -15,6 +15,13 @@
         ".github/scripts/pr-limits.cjs",
         ".github/scripts/test-delta.cjs",
       ],
+      // Archived upstream workflows still document the entry points of retained release tools.
+      "github-actions": {
+        "config": [
+          ".github/{workflows,upstream-workflows}/*.{yml,yaml}",
+          ".github/**/action.{yml,yaml}",
+        ],
+      },
       "vite": { "entry": [".github/**/*.test.cjs"] },
       "vitest": { "entry": [".github/**/*.test.cjs"] },
     },

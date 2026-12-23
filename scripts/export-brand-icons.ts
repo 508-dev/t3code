@@ -242,8 +242,8 @@ const ICON_VARIANTS = [
     source: BRAND_ASSET_PATHS.productionIconComposerProject,
     outputs: {
       ios: BRAND_ASSET_PATHS.productionIosIconPng,
-      macos: BRAND_ASSET_PATHS.productionMacIconPng,
-      universal: BRAND_ASSET_PATHS.productionLinuxIconPng,
+      macos: "assets/prod/black-macos-1024.png",
+      universal: "assets/prod/black-universal-1024.png",
       appleTouch: BRAND_ASSET_PATHS.productionWebAppleTouchIconPng,
       webIcon192: BRAND_ASSET_PATHS.productionWebIcon192Png,
       webIcon512: BRAND_ASSET_PATHS.productionWebIcon512Png,
