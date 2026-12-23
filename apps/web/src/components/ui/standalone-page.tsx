@@ -1,3 +1,4 @@
+import { APP_BASE_NAME } from "~/branding";
 import type { ReactNode } from "react";
 
 import { Code508Mark } from "../Code508Mark";
@@ -23,7 +24,7 @@ export function StandalonePageHeader({
   return (
     <>
       <div className="flex items-baseline justify-between gap-3 text-muted-foreground">
-        <span className="flex items-baseline gap-1.5" role="img" aria-label="508 Code">
+        <span className="flex items-baseline gap-1.5" role="img" aria-label={APP_BASE_NAME}>
           <Code508Mark
             className="shrink-0 text-lg font-semibold tracking-tight text-foreground"
             aria-hidden
