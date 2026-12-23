@@ -1,16 +1,20 @@
 name: Verify 508 Code desktop
 on:
   workflow_dispatch:
+  pull_request:
+    branches: ["508"]
+  schedule:
+    - cron: "22 3 * * *"
   push:
     branches: ["508"]
 permissions:
   contents: read
 concurrency:
-  group: desktop-${{ github.ref }}
+  group: desktop-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   desktop:
-    if: github.repository == '508-dev/t3code' && github.ref == 'refs/heads/508'
+    if: github.repository == '508-dev/t3code' && github.ref == 'refs/heads/508' && github.event_name != 'schedule'
     strategy:
       fail-fast: false
       matrix:
@@ -29,7 +33,17 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y patchelf libsecret-1-dev pkg-config imagemagick
-      - run: npm install --global --ignore-scripts pnpm@12.26.0
+      - name: Install the native pnpm executable for Vite+
+        shell: bash
+        run: |
+          set -euo pipefail
+          target=$(node -p 'process.platform+"-"+process.arch')
+          dest="$RUNNER_TEMP/desktop-pnpm"
+          npm install --prefix "$dest" --ignore-scripts --no-audit --no-fund "@pnpm/exe.$target@12.26.0"
+          bin="$dest/node_modules/@pnpm/exe.$target"
+          chmod +x "$bin/pnpm"
+          test "$("$bin/pnpm" --version)" = 12.26.0
+          echo "$bin" >> "$GITHUB_PATH"
       - name: Package and verify desktop policy
         run: bash build-508.sh
       - name: Verify package and report digest
@@ -46,3 +60,51 @@ jobs:
           if [[ "$RUNNER_OS" == macOS ]]; then hdiutil verify "${packages[0]}"; fi
           git rev-parse HEAD
           shasum -a 256 "${packages[0]}"
+
+  policy:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: Install the native pnpm executable for Vite+
+        shell: bash
+        run: |
+          set -euo pipefail
+          target=$(node -p 'process.platform+"-"+process.arch')
+          dest="$RUNNER_TEMP/desktop-pnpm"
+          npm install --prefix "$dest" --ignore-scripts --no-audit --no-fund "@pnpm/exe.$target@12.26.0"
+          bin="$dest/node_modules/@pnpm/exe.$target"
+          chmod +x "$bin/pnpm"
+          test "$("$bin/pnpm" --version)" = 12.26.0
+          echo "$bin" >> "$GITHUB_PATH"
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Check changed code and related tests
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node_modules/.bin/vp run check:changed "$BASE_SHA" --compact --concurrency 2
+      - name: Check desktop policy
+        if: success() || failure()
+        run: node_modules/.bin/vp test run packages/shared/src/managedPolicyFile.test.ts apps/web/src/state/managedPolicy.test.ts apps/server/src/policy/ManagedPolicy.test.ts
+
+  upstream:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check upstream merge and telemetry changes without running upstream code
+        run: |
+          git fetch --no-tags https://github.com/pingdotgg/t3code.git HEAD
+          bash scripts/check-508-upstream.sh FETCH_HEAD
