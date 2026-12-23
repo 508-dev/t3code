@@ -1,0 +1,48 @@
+name: Verify 508 Code desktop
+on:
+  workflow_dispatch:
+  push:
+    branches: ["508"]
+permissions:
+  contents: read
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  desktop:
+    if: github.repository == '508-dev/t3code' && github.ref == 'refs/heads/508'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-26]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y patchelf libsecret-1-dev pkg-config imagemagick
+      - run: npm install --global --ignore-scripts pnpm@12.26.0
+      - name: Package and verify desktop policy
+        run: bash build-508.sh
+      - name: Verify package and report digest
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS" in
+            macOS) packages=(release/*.dmg) ;;
+            Linux) packages=(release/*.AppImage) ;;
+            *) exit 1 ;;
+          esac
+          test "${#packages[@]}" = 1
+          test -s "${packages[0]}"
+          if [[ "$RUNNER_OS" == macOS ]]; then hdiutil verify "${packages[0]}"; fi
+          git rev-parse HEAD
+          shasum -a 256 "${packages[0]}"
