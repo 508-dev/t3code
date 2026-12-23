@@ -1,3 +1,4 @@
+import { DEFAULT_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { T, useGT } from "gt-react";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
@@ -88,23 +89,44 @@ function useImporter() {
   };
 }
 
+export async function localCatalogue(environmentId: string, bridge = window.desktopBridge) {
+  if ((await bridge?.getHostEnvironmentId?.()) !== environmentId) return [];
+  return (await bridge?.t3Catalogue?.())?.projects ?? [];
+}
+
+export function shortcutChanges(rules: T3Catalogue["shortcuts"]) {
+  const seen = new Set<string>();
+  return rules.map((rule) => {
+    const missing = seen.has(rule.command)
+      ? []
+      : DEFAULT_KEYBINDINGS.filter(
+          (d) =>
+            d.command === rule.command &&
+            !rules.some((r) => r.command === d.command && r.key === d.key && r.when === d.when),
+        );
+    seen.add(rule.command);
+    const [replace, ...remove] = missing;
+    return { input: replace ? { ...rule, replace } : rule, remove };
+  });
+}
+
 export function useT3Picker(open: boolean, onSelect: (project: Project) => void) {
   const gt = useGT();
   const environmentId = usePrimaryEnvironmentId();
   const projects = useProjects();
   const add = useImporter();
-  const [items, setItems] = useState<readonly Candidate[]>([]);
+  const [catalogue, setCatalogue] = useState<{ id: string; items: readonly Candidate[] }>();
+  const items = catalogue && catalogue.id === environmentId ? catalogue.items : [];
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Refresh the external T3 catalogue while the native picker is open.
   useEffect(() => {
     let live = true;
     if (open && environmentId)
-      void window.desktopBridge
-        ?.t3Catalogue?.()
-        .then((data) => {
-          if (live) setItems(data?.projects ?? []);
+      void localCatalogue(environmentId)
+        .then((items) => {
+          if (live) setCatalogue({ id: environmentId, items });
         })
         .catch(() => {
-          if (live) setItems([]);
+          if (live) setCatalogue(undefined);
         });
     return () => {
       live = false;
@@ -140,6 +162,7 @@ export function T3ImportHost() {
   const [data, setData] = useState<T3Catalogue | null>(null);
   const [history, setHistory] = useState<T3Archive>([]);
   const add = useImporter();
+  const unbind = useAtomCommand(serverEnvironment.removeKeybinding, { reportFailure: false });
   const bind = useAtomCommand(serverEnvironment.upsertKeybinding, { reportFailure: false });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Subscribe to Settings requests and query the native profile when the local server connects.
   useEffect(() => {
@@ -209,9 +232,13 @@ export function T3ImportHost() {
         for (const item of selection) if (!item.existing) await add(item);
         if (appearance) await updateClientSettings(data.appearance);
         if (shortcuts)
-          for (const rule of data.shortcuts) {
-            const result = await bind({ environmentId, input: rule });
+          for (const { input, remove } of shortcutChanges(data.shortcuts)) {
+            const result = await bind({ environmentId, input });
             if (result._tag !== "Success") throw new Error("Shortcut unavailable");
+            for (const target of remove) {
+              const removed = await unbind({ environmentId, input: target });
+              if (removed._tag !== "Success") throw new Error("Shortcut unavailable");
+            }
           }
         if (archive) {
           const saved = await window.desktopBridge?.t3Archive?.(selection.map((item) => item.id));

@@ -92,14 +92,21 @@ export async function catalogue(home: string, destination: string): Promise<T3Ca
   }
   try {
     const raw = await json(NodePath.join(dir, "keybindings.json"));
-    if (raw !== undefined)
-      shortcuts = parseKeys(raw).filter(
-        (rule) =>
-          !rule.command.startsWith("script.") &&
-          !DEFAULT_KEYBINDINGS.some(
-            (d) => d.command === rule.command && d.key === rule.key && d.when === rule.when,
-          ),
+    if (raw !== undefined) {
+      const rules = parseKeys(raw).filter((rule) => !rule.command.startsWith("script."));
+      // Keep siblings explicitly retained by T3 when a command has an override.
+      const modified = new Set(
+        rules
+          .filter(
+            (rule) =>
+              !DEFAULT_KEYBINDINGS.some(
+                (d) => d.command === rule.command && d.key === rule.key && d.when === rule.when,
+              ),
+          )
+          .map((rule) => rule.command),
       );
+      shortcuts = rules.filter((rule) => modified.has(rule.command));
+    }
   } catch {
     warnings.push("Shortcuts could not be read.");
   }
