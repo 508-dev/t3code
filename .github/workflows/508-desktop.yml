@@ -28,7 +28,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y patchelf libsecret-1-dev pkg-config
+          sudo apt-get install -y patchelf libsecret-1-dev pkg-config imagemagick
       - run: npm install --global --ignore-scripts pnpm@12.26.0
       - name: Package and verify desktop policy
         run: bash build-508.sh
