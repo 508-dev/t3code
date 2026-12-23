@@ -2890,6 +2890,14 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
         }),
     extraResources: [
       ...DESKTOP_EXTRA_RESOURCES,
+      ...(platform === "mac"
+        ? [
+            {
+              from: (yield* Path.Path).join(yield* RepoRoot, "LICENSE"),
+              to: "LICENSE-508-Code.txt",
+            },
+          ]
+        : []),
       ...(platform === "linux" ? LINUX_CAPTURE_EXTRA_RESOURCES : []),
       ...(platform === "linux" ? LINUX_BROWSER_SECRET_EXTRA_RESOURCES : []),
       ...(platform === "mac" ? MAC_APPLE_SPEECH_EXTRA_RESOURCES : []),
