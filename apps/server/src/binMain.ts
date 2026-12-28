@@ -17,7 +17,12 @@ export async function runCliCommand() {
     await import("./outboundHttp.ts");
   ignoreMacosTypeOfServiceEinval();
   extendConnectionAttemptTimeout();
-  if (command === "__project-scan") {
+  if (command === "intake") {
+    const { enterIntake } = await import("./project/IntakeBoundary.ts");
+    enterIntake();
+    const { runIntake } = await import("./cli/intake.ts");
+    await runIntake(process.argv.slice(3));
+  } else if (command === "__project-scan") {
     const { serveProjectScans } = await import("./workspace/projectScan.ts");
     serveProjectScans();
   } else if (command === "__remove-worktree-contents") {

@@ -1,3 +1,4 @@
+import { requireDevelopmentServer } from "../project/IntakeBoundary.ts";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect's Crypto digest is effectful; a sync hash keeps historyPath a plain function.
 import * as NodeCrypto from "node:crypto";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- an aborted executable probe must not wait for the child to exit a stalled mount.
@@ -2185,6 +2186,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       Input & LaunchEnvironmentUnset,
       TerminalProviderInstanceNotFoundError | TerminalProviderEnvironmentError
     > {
+      yield* requireDevelopmentServer;
       if (input.providerInstanceId === undefined) return input;
       const resolver = options.resolveProviderInstanceEnvironment;
       if (resolver === undefined) {

@@ -1,3 +1,4 @@
+import { inIntake } from "./IntakeBoundary.ts";
 import { linkOriginIsFenced, ProjectId, type ProjectScript, ThreadId } from "@t3tools/contracts";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import {
@@ -91,7 +92,13 @@ export class ProjectSetupScriptOperationError extends Schema.TaggedError<Project
     projectId: Schema.optional(Schema.String),
     projectCwd: Schema.optional(Schema.String),
     worktreePath: Schema.String,
-    operation: Schema.Literals(["readThread", "resolveProject", "readSettings", "openTerminal"]),
+    operation: Schema.Literals([
+      "checkTrust",
+      "readThread",
+      "resolveProject",
+      "readSettings",
+      "openTerminal",
+    ]),
     cause: Schema.Defect(),
   },
 ) {
@@ -450,6 +457,12 @@ export const make = Effect.gen(function* () {
       ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
       ...(input.projectCwd === undefined ? {} : { projectCwd: input.projectCwd }),
     };
+    if (inIntake())
+      return yield* new ProjectSetupScriptOperationError({
+        ...errorContext,
+        operation: "checkTrust",
+        cause: "Setup unavailable during intake",
+      });
     // A thread whose origin cannot be read might be a link's: run nothing.
     const thread = yield* threads.getThreadShell(ThreadId.make(input.threadId)).pipe(
       Effect.mapError(

@@ -1,3 +1,5 @@
+import { vi } from "vite-plus/test";
+import * as IntakeBoundary from "./IntakeBoundary.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, expect, it } from "@effect/vitest";
@@ -160,6 +162,19 @@ const setup = Effect.fn(function* (
 });
 
 describe("ProjectSetupScriptRunner", () => {
+  it.effect("rejects direct setup with a supplied project during intake", () =>
+    Effect.gen(function* () {
+      const { start, opens, closed } = yield* makeHarness({ command: "touch marker" });
+      const intake = vi.spyOn(IntakeBoundary, "inIntake").mockReturnValue(true);
+      try {
+        expect(yield* Effect.flip(start)).toMatchObject({ operation: "checkTrust" });
+        expect(opens).toEqual([]);
+        expect(closed).toEqual([]);
+      } finally {
+        intake.mockRestore();
+      }
+    }),
+  );
   it.effect("writes immediately when the spawned fallback is PowerShell", () =>
     Effect.gen(function* () {
       const { writes } = yield* setup({
