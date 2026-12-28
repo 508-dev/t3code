@@ -1,3 +1,4 @@
+import { requireDevelopmentServer } from "../project/IntakeBoundary.ts";
 import { AgentScope } from "@t3tools/shared/AgentScope";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
@@ -517,6 +518,7 @@ export const layerWithOptions = (
       const withEnvironmentReferences = Effect.fn(
         "ProviderSessionManagerV2.withEnvironmentReferences",
       )(function* (threadId: ThreadId, tools: McpProviderSessionTools) {
+        yield* requireDevelopmentServer;
         const names = environmentReferenceNames(tools.servers);
         if (names.length === 0) return tools;
         const environment = yield* HostProcess.Environment;
@@ -772,6 +774,7 @@ export const layerWithOptions = (
         mcpPrepareLock.withLock(
           threadId,
           Effect.gen(function* () {
+            yield* requireDevelopmentServer;
             // Live providers build MCP clients once; reuse credentials across workspace handoffs.
             const {
               browser: browserToolsAvailable,
@@ -3508,6 +3511,7 @@ export const layerWithOptions = (
           sessionOpen.withLock(
             input.providerSessionId,
             Effect.gen(function* () {
+              yield* requireDevelopmentServer;
               const cwd = input.runtimePolicy.cwd;
               if (cwd !== null) {
                 const workspaceIsDirectory = yield* fileSystem.stat(cwd).pipe(

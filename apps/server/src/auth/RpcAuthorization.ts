@@ -1,3 +1,4 @@
+import { inIntake } from "../project/IntakeBoundary.ts";
 import {
   CLIENT_GUARDED_RPC_SCOPES,
   type DeviceListInput,
@@ -386,6 +387,14 @@ export const layer = (
   onAuthorized?: (method: string, payload: unknown) => Effect.Effect<void>,
 ) =>
   Layer.succeed(RpcScopeAuthorization)((effect, { rpc, payload }) => {
+    if (inIntake()) {
+      return Effect.fail(
+        new EnvironmentAuthorizationError({
+          message: "RPC is unavailable during project intake.",
+          requiredScope: requiredScopeForRpcMethod(rpc._tag),
+        }),
+      );
+    }
     const requiredScopes = requiredScopesForRpcCall(rpc._tag, payload);
     const requiredScope = requiredScopes.find((scope) => !scopes.includes(scope));
     if (requiredScope !== undefined) return Effect.fail(rpcAuthorizationError(requiredScope));
