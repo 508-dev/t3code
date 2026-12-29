@@ -1,3 +1,5 @@
+import { createPortal } from "react-dom";
+import { DecisionDesk } from "./DecisionDesk";
 import { useWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
 import { workflowInboxRows } from "./workflows/workflowInbox.logic";
 import { useEnvironmentQuery } from "../state/query";
@@ -84,7 +86,7 @@ import {
 } from "@t3tools/contracts";
 import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
 
-import { ChevronDownIcon, PlusIcon } from "lucide-react";
+import { ChevronDownIcon, HouseIcon, PlusIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -971,7 +973,13 @@ function readRouteThreadKey(router: AnyRouter): string | null {
   return ref === null ? null : scopedThreadKey(ref);
 }
 
-export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
+export default function Sidebar({
+  routeReveal,
+  deskSlot,
+}: {
+  routeReveal: SidebarRouteReveal;
+  deskSlot?: HTMLDivElement | null;
+}) {
   const gt = useGT();
   const messages = useMessages();
   const {
@@ -1175,7 +1183,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     canClearMissingScope: allProjectSnapshotsReady && allProjectConfigsReady,
   });
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
-  const threads = useQuietThreadShells(isSearchingThreads);
+  const [deskOpen, setDeskOpen] = useState(false);
+  const threads = useQuietThreadShells(isSearchingThreads || deskOpen);
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const visibleThreads = threads.filter((thread) => !thread.hidden);
   const listedThreads =
@@ -3535,13 +3544,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ({ thread }) =>
       !scopedProjectKeys || scopedProjectKeys.has(thread.environmentId + ":" + thread.projectId),
   );
-  const activeHost = connectedEnvironmentIds.find((id) => id === hostFilter);
+
+  const missingHost = !!hostFilter && !connectedEnvironmentIds.some((id) => id === hostFilter);
   const workflowHosts = useWorkflowEnvironmentIds().filter(
-    (id) => !scopedProjectKeys && (!activeHost || activeHost === id),
+    (id) => !scopedProjectKeys && (!hostFilter || hostFilter === id),
   );
   const filteredInbox = inbox.filter(
     ({ thread, key }) =>
-      (!activeHost || thread.environmentId === activeHost) && (!onlyUnread || !seenKeys.has(key)),
+      (!hostFilter || thread.environmentId === hostFilter) && (!onlyUnread || !seenKeys.has(key)),
   );
   const inboxLabels = {
     approval: gt`Approval`,
@@ -3551,6 +3561,25 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     limited: gt`Usage limit`,
     completed: gt`Done`,
   };
+  const desk = deskOpen ? (
+    <DecisionDesk
+      threads={threads}
+      connected={connectedEnvironmentIds}
+      operable={operableEnvironments}
+      projects={projectByKey}
+      scope={chosenScopeProjectKeys}
+      labels={environmentLabelById}
+      now={snoozeNow}
+      active={routeThreadRef}
+      wide={!!deskSlot}
+      onClose={() => setDeskOpen(false)}
+      onOpen={(ref) => {
+        if (!deskSlot) setDeskOpen(false);
+        void navigateToThread(ref);
+      }}
+    />
+  ) : null;
+  const showInbox = inbox.length > 0 || workflowHosts.length > 0 || missingHost;
   const newThreadShortcutLabel =
     shortcutLabelForCommand(keybindings, "chat.new") ??
     (shouldCreateNewThreadInCurrentProject(false, scopeGroups.length, projectGroups.length)
@@ -3560,11 +3589,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   return (
     <SidebarFolderDrop>
       <SidebarChromeHeader isElectron={isElectron} />
+      {deskSlot && desk ? createPortal(desk, deskSlot) : null}
+      {!deskSlot && desk}
       <SidebarContent
         ref={sidebarContentRef}
-        className="min-h-full"
+        className={desk && !deskSlot ? "hidden!" : "min-h-full"}
         fixedHeader={
-          <SidebarGroup className="z-[1]">
+          <SidebarGroup className={desk && !deskSlot ? "hidden!" : "z-[1]"}>
+            <button
+              type="button"
+              className="mx-1 flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium hover:bg-accent aria-expanded:bg-accent"
+              aria-expanded={deskOpen}
+              onClick={() => setDeskOpen(!deskOpen)}
+            >
+              <HouseIcon className="size-4" />
+              {gt`Home`}
+            </button>
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
               projectScope={
@@ -3606,7 +3646,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
             />
-            {!isSearchingThreads && (inbox.length > 0 || workflowHosts.length > 0) && (
+            {!isSearchingThreads && showInbox && (
               <div className="px-2 text-xs">
                 <button
                   type="button"
@@ -3623,14 +3663,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 {inboxOpen && (
                   <>
                     <div className="flex items-center justify-between gap-2 pb-1 text-muted-foreground">
-                      {connectedEnvironmentIds.length > 1 && (
+                      {(connectedEnvironmentIds.length > 1 || missingHost) && (
                         <select
                           className="min-w-0 truncate"
                           aria-label={gt`Environment`}
-                          value={activeHost ?? ""}
+                          value={hostFilter}
                           onChange={(event) => setHostFilter(event.target.value)}
                         >
                           <option value="">{gt`All environments`}</option>
+                          {missingHost && <option value={hostFilter}>{gt`Offline`}</option>}
                           {connectedEnvironmentIds.map((id) => (
                             <option key={id} value={id}>
                               {environmentLabelById.get(id) ?? id}
