@@ -6,6 +6,43 @@ export function deskProject(thread: Thread) {
   return JSON.stringify([thread.environmentId, thread.projectId]);
 }
 
+export function deskRequests(pending: ReturnType<typeof threadInbox>) {
+  const mirrored = new Set<string>();
+  for (const { thread, kind } of pending) {
+    if (thread.lineage.relationshipToParent === "subagent" && thread.lineage.parentThreadId) {
+      mirrored.add(JSON.stringify([deskProject(thread), thread.lineage.parentThreadId, kind]));
+    }
+  }
+  return pending
+    .filter(
+      ({ thread, kind }) =>
+        !thread.pendingSubagentRequest ||
+        thread.hasPendingApprovals ||
+        thread.hasPendingUserInput ||
+        !mirrored.has(JSON.stringify([deskProject(thread), thread.id, kind])),
+    )
+    .map((row) => {
+      if (row.kind === "input" && row.thread.source?.pendingRuntimeRequest == null) {
+        const task = row.thread.pendingBackgroundTasks.find((t) => t.needsUserAction);
+        if (task) return { ...row, kind: "action" as const, description: task.description };
+      }
+      return row;
+    });
+}
+
+function deliveryIssues(thread: Thread) {
+  return thread.pullRequests.flatMap((pr) => {
+    const snapshot = pr.snapshot;
+    if (pr.source === "stack-dismissed" || snapshot?.state !== "open") return [];
+    const checks = snapshot.checksState === "failing";
+    const conflict = snapshot.mergeability === "conflicting";
+    const changes = snapshot.reviewDecision === "changes-requested";
+    return checks || conflict || changes
+      ? [{ pr, checks, conflict, changes, syncedAt: snapshot.syncedAt }]
+      : [];
+  });
+}
+
 export function deskRows(
   threads: readonly Thread[],
   connected: readonly string[],
@@ -24,27 +61,18 @@ export function deskRows(
       !effectiveSnoozed(t, { now }),
   );
   const pending = threadInbox(visible, connected, now);
-  const mirrored = new Set<string>();
-  for (const { thread, kind } of pending) {
-    if (thread.lineage.relationshipToParent === "subagent" && thread.lineage.parentThreadId) {
-      mirrored.add(JSON.stringify([deskProject(thread), thread.lineage.parentThreadId, kind]));
-    }
+  const requests = deskRequests(pending);
+  const families = new Map<string, typeof requests>();
+  for (const row of requests) {
+    const { thread, kind } = row;
+    const parent =
+      thread.lineage.relationshipToParent === "subagent" ? thread.lineage.parentThreadId : null;
+    const key = JSON.stringify([kind, deskProject(thread), parent ?? thread.id]);
+    const family = families.get(key);
+    if (family) family.push(row);
+    else families.set(key, [row]);
   }
-  const inbox = pending
-    .filter(
-      ({ thread, kind }) =>
-        !thread.pendingSubagentRequest ||
-        thread.hasPendingApprovals ||
-        thread.hasPendingUserInput ||
-        !mirrored.has(JSON.stringify([deskProject(thread), thread.id, kind])),
-    )
-    .map((row) => {
-      if (row.kind === "input" && row.thread.source?.pendingRuntimeRequest == null) {
-        const task = row.thread.pendingBackgroundTasks.find((t) => t.needsUserAction);
-        if (task) return { ...row, kind: "action" as const, description: task.description };
-      }
-      return row;
-    });
+  const inbox = [...families.values()].flat();
   const decisions = inbox.filter((row) => row.kind === "approval" || row.kind === "input");
   const actions = inbox.filter(
     (row) =>
@@ -53,28 +81,31 @@ export function deskRows(
       row.kind === "failed" ||
       row.kind === "limited",
   );
+  const delivery = new Map<Thread, ReturnType<typeof deliveryIssues>>();
   const blocked: Thread[] = [];
   const running: Thread[] = [];
   for (const thread of visible) {
+    const issues = deliveryIssues(thread);
+    if (issues.length) delivery.set(thread, issues);
     const status = resolveThreadListStatus(thread);
-    if (
+    const waiting =
       thread.blockedOnThreadWait ||
       status === "failed" ||
       status === "limited" ||
       (thread.source?.pendingRuntimeRequest?.blocking !== false &&
-        (status === "input" || status === "approval"))
-    ) {
-      blocked.push(thread);
-    } else if (
-      status === "working" ||
-      status === "preparing" ||
-      (thread.runtime?.status === "running" &&
-        thread.source?.pendingRuntimeRequest?.blocking === false)
+        (status === "input" || status === "approval"));
+    if (waiting || issues.length > 0) blocked.push(thread);
+    if (
+      !waiting &&
+      (status === "working" ||
+        status === "preparing" ||
+        (thread.runtime?.status === "running" &&
+          thread.source?.pendingRuntimeRequest?.blocking === false))
     ) {
       running.push(thread);
     }
   }
-  return { visible, inbox, decisions, actions, blocked, running };
+  return { visible, inbox, decisions, actions, blocked, running, delivery };
 }
 
 export function canManageProject(thread: Thread) {

@@ -1,4 +1,5 @@
 import { createPortal } from "react-dom";
+import { deskRequests } from "./decisionDesk.logic";
 import { DecisionDesk } from "./DecisionDesk";
 import { useWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
 import { workflowInboxRows } from "./workflows/workflowInbox.logic";
@@ -3540,7 +3541,19 @@ export default function Sidebar({
     inboxSeenSchema,
   );
   const seenKeys = new Set(seen);
-  const inbox = threadInbox(threads, connectedEnvironmentIds, snoozeNow).filter(
+  const allRequests = threadInbox(threads, connectedEnvironmentIds, snoozeNow);
+  const outstanding = deskRequests(
+    allRequests.filter(
+      ({ thread, kind }) =>
+        kind !== "completed" &&
+        kind !== "limited" &&
+        kind !== "failed" &&
+        thread.handoff?.state !== "departed" &&
+        (!chosenScopeProjectKeys ||
+          chosenScopeProjectKeys.has(thread.environmentId + ":" + thread.projectId)),
+    ),
+  ).length;
+  const inbox = allRequests.filter(
     ({ thread }) =>
       !scopedProjectKeys || scopedProjectKeys.has(thread.environmentId + ":" + thread.projectId),
   );
@@ -3604,6 +3617,11 @@ export default function Sidebar({
             >
               <HouseIcon className="size-4" />
               {gt`Home`}
+              {outstanding > 0 && (
+                <span className="ml-auto rounded-md bg-warning-surface px-1.5 text-xs font-medium text-warning-foreground tabular-nums">
+                  {gt`Pending`} {outstanding}
+                </span>
+              )}
             </button>
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}

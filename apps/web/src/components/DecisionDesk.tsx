@@ -13,7 +13,7 @@ import {
   InboxIcon,
   XIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import {
   composerDraftHasUserContent,
   useComposerDraftStore,
@@ -23,6 +23,37 @@ import { useLocalStorage } from "../hooks/useLocalStorage";
 import { canManageProject, deskProject, deskRows, projectSummaries } from "./decisionDesk.logic";
 import { Button } from "./ui/button";
 import { Select, SelectTrigger, SelectValue, SelectPopup, SelectItem } from "./ui/select";
+
+function navigateRows(event: KeyboardEvent<HTMLElement>) {
+  if (
+    event.defaultPrevented ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    event.nativeEvent.isComposing ||
+    (event.key !== "j" && event.key !== "k")
+  )
+    return;
+  const target = event.target;
+  if (!(target instanceof HTMLElement) || !target.matches("[data-desk-row], [data-desk-tab]"))
+    return;
+  const rows = Array.from(
+    event.currentTarget.querySelectorAll<HTMLButtonElement>("[data-desk-row]"),
+  );
+  if (!rows.length) return;
+  const index = rows.findIndex((row) => row === target);
+  const forward = event.key === "j";
+  event.preventDefault();
+  event.stopPropagation();
+  rows[
+    index < 0
+      ? forward
+        ? 0
+        : rows.length - 1
+      : Math.max(0, Math.min(rows.length - 1, index + (forward ? 1 : -1)))
+  ]?.focus();
+}
 
 const managersSchema = Schema.Record(Schema.String, Schema.String);
 type DeskProps = {
@@ -117,9 +148,19 @@ export function DecisionDesk({
     )
       allProjects.set(deskProject(thread), title(thread));
   }
+  const offline = Array.from(labels)
+    .filter(([id]) => !connected.includes(id))
+    .map(([, label]) => label);
   const missing = !allProjects.has(project);
   if (missing) allProjects.set(project, gt`Unavailable`);
   const rows = deskRows(scoped, connected, now, project);
+  const parents = new Map(
+    rows.visible.map((t) => [JSON.stringify([deskProject(t), t.id]), t.title]),
+  );
+  const parentTitle = (t: Thread) =>
+    t.lineage.relationshipToParent === "subagent"
+      ? parents.get(JSON.stringify([deskProject(t), t.lineage.parentThreadId]))
+      : undefined;
   const candidates = project
     ? rows.visible.filter((t) => operable.has(t.environmentId) && canManageProject(t))
     : [];
@@ -209,6 +250,7 @@ export function DecisionDesk({
   };
   return (
     <aside
+      onKeyDown={navigateRows}
       aria-label={gt`Decision desk`}
       className={
         wide
@@ -223,6 +265,11 @@ export function DecisionDesk({
             <XIcon />
           </Button>
         </div>
+        {offline.length > 0 && (!project || missing) && (
+          <div role="status" className="text-xs wrap-anywhere text-warning-foreground">
+            {gt`Offline`} · {offline.join(", ")}
+          </div>
+        )}
         <Picker
           label={gt`Project`}
           value={project}
@@ -277,6 +324,7 @@ export function DecisionDesk({
               <button
                 type="button"
                 key={key}
+                data-desk-tab=""
                 aria-pressed={section === key}
                 onClick={() => setSection(key)}
                 className="flex items-center gap-1 border-b-2 border-transparent py-2 text-xs text-muted-foreground hover:text-foreground aria-pressed:border-foreground aria-pressed:text-foreground"
@@ -291,11 +339,15 @@ export function DecisionDesk({
           <button
             type="button"
             className="flex items-center gap-2 rounded-md bg-accent px-2 py-2 text-left text-xs hover:bg-muted"
+            data-desk-row=""
             onClick={() => onOpen(refFor(pinned))}
           >
             <span className="shrink-0 font-medium text-warning-foreground">{gt`Approval needed`}</span>
-            <span className="truncate">
-              {pinned.title} · {title(pinned)}
+            <span className="min-w-0">
+              <span className="block truncate font-medium">{pinned.title}</span>
+              <span className="block truncate text-muted-foreground">
+                {[parentTitle(pinned), title(pinned)].filter(Boolean).join(" · ")}
+              </span>
             </span>
             <ArrowUpRightIcon className="ml-auto size-4 shrink-0" />
           </button>
@@ -311,6 +363,7 @@ export function DecisionDesk({
           ({ thread, manager: lead, inbox, blocked: waiting, running: activeCount }) => (
             <button
               type="button"
+              data-desk-row=""
               key={deskProject(thread)}
               className="grid w-full gap-1 border-b px-4 py-3 text-left hover:bg-accent"
               onClick={() => {
@@ -346,6 +399,7 @@ export function DecisionDesk({
                 <button
                   key={JSON.stringify([thread.environmentId, thread.id])}
                   type="button"
+                  data-desk-row=""
                   aria-current={selected}
                   className="block w-full border-b px-4 py-3 text-left hover:bg-accent aria-[current=true]:bg-accent"
                   onClick={() => onOpen(refFor(thread))}
@@ -381,14 +435,31 @@ export function DecisionDesk({
                         {message.text.slice(0, 240)}
                       </span>
                     )}
+                  {rows.delivery.get(thread)?.map(({ pr, checks, changes, conflict, syncedAt }) => (
+                    <span
+                      key={JSON.stringify([pr.host, pr.repository, pr.number])}
+                      className="mt-2 block text-xs wrap-anywhere text-warning-foreground"
+                    >
+                      {[
+                        pr.host + "/" + pr.repository + " #" + pr.number,
+                        checks && [gt`Checks`, gt`Failed`].join(" · "),
+                        changes && gt`Changes requested`,
+                        conflict && gt`Has conflicts`,
+                        formatRelativeTimeLabel(syncedAt, Date.parse(now), resolve),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  ))}
                   <span className="mt-2 block truncate text-xs text-muted-foreground">
-                    {title(thread)}
+                    {[parentTitle(thread), title(thread)].filter(Boolean).join(" · ")}
                   </span>
                 </button>
               );
             })}
       </div>
       <footer className="flex items-center justify-between border-t p-2">
+        <kbd className="text-xs text-muted-foreground">J ↓ K ↑</kbd>
         {!project && (
           <Button
             size="compact"

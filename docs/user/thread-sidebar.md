@@ -10,6 +10,10 @@ On web and desktop, open **Home** above Search to see the **Decision desk**. **P
 - **Blocked** and **Running** show work in progress. A worker waiting for approval can appear in both Decisions and Blocked. **Threads** shows recent project conversations, including completed work.
 - If the selected machine disconnects, its queue becomes unavailable. Reconnect or explicitly choose another project.
 
+The **Pending** badge on Home counts unanswered approvals, questions and requests on connected machines. Reading a request leaves it pending. Snoozed items return when they wake. The desk names offline machines so you can tell when coverage is incomplete.
+
+With a tab or row focused, press `J` or `K` to move down or up. Press `Enter` to open the focused item. Related requests from the same parent appear together within each category. **Blocked** includes threads with failing checks, conflicts or requested changes on linked open pull requests. The time beside each pull request shows when its status was last synced. A merge alone tells you nothing about deployment.
+
 To coordinate a goal, start a normal thread in the project or pick an existing one under **Project manager**. This choice stays on this device. Choose **Draft delegation brief**, add your goal, review the instructions and send. Finish or clear an existing draft first. The brief includes the latest visible states of up to 30 delegated workers. The manager can [delegate work](subagents.md), wait for results and report blockers using its existing tools and permissions.
 
 Select **None** to remove the role or pick another manager. Changing the selection leaves existing assignments with their original parent. Stop active work from its thread. The manager runs when you send a message or its delegated work wakes it.

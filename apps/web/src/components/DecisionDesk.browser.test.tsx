@@ -1,6 +1,6 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import "../index.css";
 import { render } from "../../test/render";
 import { makeThreadFixture } from "../test-fixtures";
@@ -32,6 +32,27 @@ it("keeps a project manager and its unsent brief on the selected machine", async
     environmentId: host,
     id: ThreadId.make("question"),
     title: "Which devices should join the beta?",
+    pullRequests: [
+      {
+        host: "github.com",
+        repository: "studio/desktop",
+        number: 42,
+        url: "https://github.com/studio/desktop/pull/42",
+        linkedAt: "2026-01-01T00:00:00Z",
+        source: "manual",
+        stack: null,
+        snapshot: {
+          state: "open",
+          title: "Preview",
+          headBranch: "preview",
+          baseBranch: "main",
+          isDraft: false,
+          updatedAt: null,
+          syncedAt: "2026-01-01T00:10:00Z",
+          checksState: "failing",
+        },
+      },
+    ],
     hasPendingUserInput: true,
   });
   const action = makeThreadFixture({
@@ -76,6 +97,12 @@ it("keeps a project manager and its unsent brief on the selected machine", async
   await page.getByRole("button", { name: /^Actions 1$/ }).click();
   await expect.element(page.getByText("Sign in on the test device")).toBeVisible();
   await page.getByRole("button", { name: /Inbox 3/ }).click();
+  await userEvent.keyboard("jj");
+  await expect.element(page.getByRole("button", { name: /Which devices/ })).toHaveFocus();
+  await expect.element(page.getByText(/studio\/desktop #42/)).toBeVisible();
+  await userEvent.keyboard("k");
+  await expect.element(page.getByRole("button", { name: /Review the Linux/ })).toHaveFocus();
+  expect(onOpen).not.toHaveBeenCalled();
   await page.getByRole("combobox", { name: "Project manager" }).click();
   await page.getByRole("option", { name: "Release coordinator" }).click();
   await page.getByRole("button", { name: /Review the Linux/ }).click();
@@ -96,6 +123,7 @@ it("keeps a project manager and its unsent brief on the selected machine", async
   await expect
     .element(page.getByRole("button", { name: "Draft delegation brief" }))
     .not.toBeInTheDocument();
+  await expect.element(page.getByRole("status")).toHaveTextContent("Offline · Studio");
   await expect.element(page.getByText("Other host")).not.toBeInTheDocument();
   useComposerDraftStore.getState().setPrompt(ref, "");
   localStorage.removeItem("508.desk.managers");
