@@ -38,7 +38,9 @@ final class T3SocksListener {
     self.listener = listener
     listener.stateUpdateHandler = { [weak listener] state in
       switch state {
-      case .ready: if let port = listener?.port?.rawValue { onReady(port) }
+      case .ready:
+        guard let port = listener?.port?.rawValue else { return onFailed() }
+        onReady(port)
       case .failed: onFailed()
       default: break
       }

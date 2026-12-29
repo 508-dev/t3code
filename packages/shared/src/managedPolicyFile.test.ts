@@ -359,6 +359,26 @@ describe("readMachinePolicy", () => {
 });
 
 describe("508 Code effective policy", () => {
+  it.effect("only allows preview tunnels on explicitly opted-in paired hosts", () =>
+    Effect.gen(function* () {
+      for (const [paired, tunnel, allowed] of [
+        ["1", "0", false],
+        ["0", "1", false],
+        ["1", "1", true],
+      ] as const) {
+        const { document } = yield* readManagedPolicy("linux").pipe(
+          Effect.provide(machine({}, {}, {})),
+          Effect.provideService(HostProcess.Environment, {
+            CODE508_PAIRED_HOST: paired,
+            CODE508_PREVIEW_TUNNEL: tunnel,
+          }),
+        );
+        assert.equal(document.limits?.previewTunnel, allowed);
+        assert.equal(document.limits?.linkedEnvironments, false);
+        assert.equal(document.limits?.telemetry, false);
+      }
+    }),
+  );
   it.effect("enforces local clients and disabled reporting on both desktop targets", () =>
     Effect.gen(function* () {
       for (const platform of ["linux", "darwin"] as const) {

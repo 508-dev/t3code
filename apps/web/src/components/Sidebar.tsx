@@ -1,3 +1,11 @@
+import { createPortal } from "react-dom";
+import { deskRequests } from "./decisionDesk.logic";
+import { DecisionDesk } from "./DecisionDesk";
+import { useWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
+import { workflowInboxRows } from "./workflows/workflowInbox.logic";
+import { useEnvironmentQuery } from "../state/query";
+import { serverEnvironment } from "../state/server";
+import { threadInbox } from "@t3tools/client-runtime/state/thread-status";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { m } from "../i18n/messages";
@@ -79,7 +87,7 @@ import {
 } from "@t3tools/contracts";
 import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
 
-import { ChevronDownIcon, PlusIcon } from "lucide-react";
+import { ChevronDownIcon, HouseIcon, PlusIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -966,7 +974,13 @@ function readRouteThreadKey(router: AnyRouter): string | null {
   return ref === null ? null : scopedThreadKey(ref);
 }
 
-export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
+export default function Sidebar({
+  routeReveal,
+  deskSlot,
+}: {
+  routeReveal: SidebarRouteReveal;
+  deskSlot?: HTMLDivElement | null;
+}) {
   const gt = useGT();
   const messages = useMessages();
   const {
@@ -1170,7 +1184,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     canClearMissingScope: allProjectSnapshotsReady && allProjectConfigsReady,
   });
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
-  const threads = useQuietThreadShells(isSearchingThreads);
+  const [deskOpen, setDeskOpen] = useState(false);
+  const threads = useQuietThreadShells(isSearchingThreads || deskOpen);
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const visibleThreads = threads.filter((thread) => !thread.hidden);
   const listedThreads =
@@ -3517,6 +3532,67 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     openCommandPalette({ open: "new-thread-in" });
   };
 
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const [hostFilter, setHostFilter] = useState("");
+  const [onlyUnread, setOnlyUnread] = useState(false);
+  const [seen, setSeen] = useLocalStorage(
+    "508.inbox.seen",
+    [] as readonly string[],
+    inboxSeenSchema,
+  );
+  const seenKeys = new Set(seen);
+  const allRequests = threadInbox(threads, connectedEnvironmentIds, snoozeNow);
+  const outstanding = deskRequests(
+    allRequests.filter(
+      ({ thread, kind }) =>
+        kind !== "completed" &&
+        kind !== "limited" &&
+        kind !== "failed" &&
+        thread.handoff?.state !== "departed" &&
+        (!chosenScopeProjectKeys ||
+          chosenScopeProjectKeys.has(thread.environmentId + ":" + thread.projectId)),
+    ),
+  ).length;
+  const inbox = allRequests.filter(
+    ({ thread }) =>
+      !scopedProjectKeys || scopedProjectKeys.has(thread.environmentId + ":" + thread.projectId),
+  );
+
+  const missingHost = !!hostFilter && !connectedEnvironmentIds.some((id) => id === hostFilter);
+  const workflowHosts = useWorkflowEnvironmentIds().filter(
+    (id) => !scopedProjectKeys && (!hostFilter || hostFilter === id),
+  );
+  const filteredInbox = inbox.filter(
+    ({ thread, key }) =>
+      (!hostFilter || thread.environmentId === hostFilter) && (!onlyUnread || !seenKeys.has(key)),
+  );
+  const inboxLabels = {
+    approval: gt`Approval`,
+    input: gt`Question`,
+    request: gt`Request`,
+    failed: gt`Failed`,
+    limited: gt`Usage limit`,
+    completed: gt`Done`,
+  };
+  const desk = deskOpen ? (
+    <DecisionDesk
+      threads={threads}
+      connected={connectedEnvironmentIds}
+      operable={operableEnvironments}
+      projects={projectByKey}
+      scope={chosenScopeProjectKeys}
+      labels={environmentLabelById}
+      now={snoozeNow}
+      active={routeThreadRef}
+      wide={!!deskSlot}
+      onClose={() => setDeskOpen(false)}
+      onOpen={(ref) => {
+        if (!deskSlot) setDeskOpen(false);
+        void navigateToThread(ref);
+      }}
+    />
+  ) : null;
+  const showInbox = inbox.length > 0 || workflowHosts.length > 0 || missingHost;
   const newThreadShortcutLabel =
     shortcutLabelForCommand(keybindings, "chat.new") ??
     (shouldCreateNewThreadInCurrentProject(false, scopeGroups.length, projectGroups.length)
@@ -3526,11 +3602,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   return (
     <SidebarFolderDrop>
       <SidebarChromeHeader isElectron={isElectron} />
+      {deskSlot && desk ? createPortal(desk, deskSlot) : null}
+      {!deskSlot && desk}
       <SidebarContent
         ref={sidebarContentRef}
-        className="min-h-full"
+        className={desk && !deskSlot ? "hidden!" : "min-h-full"}
         fixedHeader={
-          <SidebarGroup className="z-[1]">
+          <SidebarGroup className={desk && !deskSlot ? "hidden!" : "z-[1]"}>
+            <button
+              type="button"
+              className="mx-1 flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium hover:bg-accent aria-expanded:bg-accent"
+              aria-expanded={deskOpen}
+              onClick={() => setDeskOpen(!deskOpen)}
+            >
+              <HouseIcon className="size-4" />
+              {gt`Home`}
+              {outstanding > 0 && (
+                <span className="ml-auto rounded-md bg-warning-surface px-1.5 text-xs font-medium text-warning-foreground tabular-nums">
+                  {gt`Pending`} {outstanding}
+                </span>
+              )}
+            </button>
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
               projectScope={
@@ -3572,6 +3664,101 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
             />
+            {!isSearchingThreads && showInbox && (
+              <div className="px-2 text-xs">
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 py-2 font-medium"
+                  aria-expanded={inboxOpen}
+                  onClick={() => setInboxOpen(!inboxOpen)}
+                >
+                  {inboxOpen ? "▾" : "▸"} {gt`Needs attention`}{" "}
+                  <span className="text-muted-foreground">{inbox.length || null}</span>
+                  {inbox.some((item) => !seenKeys.has(item.key)) && (
+                    <span className="size-1.5 rounded-full bg-primary" />
+                  )}
+                </button>
+                {inboxOpen && (
+                  <>
+                    <div className="flex items-center justify-between gap-2 pb-1 text-muted-foreground">
+                      {(connectedEnvironmentIds.length > 1 || missingHost) && (
+                        <select
+                          className="min-w-0 truncate"
+                          aria-label={gt`Environment`}
+                          value={hostFilter}
+                          onChange={(event) => setHostFilter(event.target.value)}
+                        >
+                          <option value="">{gt`All environments`}</option>
+                          {missingHost && <option value={hostFilter}>{gt`Offline`}</option>}
+                          {connectedEnvironmentIds.map((id) => (
+                            <option key={id} value={id}>
+                              {environmentLabelById.get(id) ?? id}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      <label className="flex items-center gap-1">
+                        <input
+                          type="checkbox"
+                          checked={onlyUnread}
+                          onChange={(event) => setOnlyUnread(event.target.checked)}
+                        />
+                        {gt`Unread`}
+                      </label>
+                    </div>
+                    <div className="max-h-[30vh] overflow-y-auto">
+                      {!onlyUnread &&
+                        workflowHosts.map((id) => (
+                          <WorkflowQueueLink
+                            key={id}
+                            environmentId={id}
+                            label={environmentLabelById.get(id) ?? id}
+                            onOpen={() => {
+                              if (isMobile) setOpenMobile(false);
+                              void router.navigate({
+                                to: "/workflows",
+                                search: { env: id, view: "queue" },
+                              });
+                            }}
+                          />
+                        ))}
+                      {filteredInbox.length === 0 && (onlyUnread || workflowHosts.length === 0) && (
+                        <p className="py-2 text-muted-foreground">{gt`No results`}</p>
+                      )}
+                      {filteredInbox.map(({ thread, kind, key }) => (
+                        <button
+                          key={key}
+                          type="button"
+                          className="block w-full rounded-md px-1 py-1.5 text-left hover:bg-accent"
+                          onClick={() => {
+                            setSeen((previous) =>
+                              [key, ...previous.filter((value) => value !== key)].slice(0, 5000),
+                            );
+                            void navigateToThread(scopeThreadRef(thread.environmentId, thread.id));
+                          }}
+                        >
+                          <span className="block truncate">
+                            {!seenKeys.has(key) && "● "}
+                            {thread.title}
+                          </span>
+                          <span className="block truncate text-muted-foreground">
+                            {[
+                              inboxLabels[kind],
+                              environmentLabelById.get(thread.environmentId) ??
+                                thread.environmentId,
+                              projectByKey.get(`${thread.environmentId}:${thread.projectId}`)
+                                ?.title,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
           </SidebarGroup>
         }
       >
@@ -4082,7 +4269,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             <SidebarSectionHeader
                               key="working-shelf-header"
                               marker="working-header"
-                              className="mt-auto"
+                              className="sticky top-0 bottom-0 z-10 mt-auto bg-sidebar"
                               label={gt({ context: "sidebar section" })`Working`}
                               count={workingThreads.length}
                               toggle={{
@@ -4228,5 +4415,31 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       </SidebarContent>
       <SidebarChromeFooter />
     </SidebarFolderDrop>
+  );
+}
+
+const inboxSeenSchema = Schema.Array(Schema.String);
+
+function WorkflowQueueLink({
+  environmentId,
+  label,
+  onOpen,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly label: string;
+  readonly onOpen: () => void;
+}) {
+  const gt = useGT();
+  const live = useEnvironmentQuery(serverEnvironment.workflowsLive({ environmentId, input: {} }));
+  const count = live.data === null ? null : workflowInboxRows(live.data).length;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="block w-full truncate rounded-md px-1 py-1.5 text-left hover:bg-accent"
+    >
+      {gt`Workflows`} · {label}
+      {count !== null && ` (${count})`}
+    </button>
   );
 }

@@ -14,6 +14,7 @@ import {
   decodeAntigravityUsageCache,
   encodeAntigravityUsageCache,
   makeAntigravityUsageCache,
+  readChildTurnUsage,
   readAntigravityUsage,
   readAntigravityUsageFromCache,
 } from "./antigravityUsageReader.ts";
@@ -116,6 +117,17 @@ describe("readAntigravityUsage", () => {
             yield* db.run("INSERT INTO steps VALUES (?, ?)", [0, new Uint8Array(step)]);
           }),
         );
+        const siblings = ["session-1", "session-2"].map((sessionId) => ({
+          sessionId,
+          path: path.join(dir, sessionId + ".db"),
+        }));
+        const fs = yield* FileSystem.FileSystem;
+        yield* fs.copyFile(siblings[0]!.path, siblings[1]!.path);
+        assert.deepStrictEqual(yield* readChildTurnUsage(siblings, 1780000000000, 1780000001000), {
+          inputTokens: 137,
+          outputTokens: 43,
+        });
+        assert.isUndefined(yield* readChildTurnUsage(siblings, 1780000001000, 1780000002000));
         const result = yield* readAntigravityUsage(dir, 0);
         assert.deepStrictEqual(result.errors, []);
         const read = records(result);

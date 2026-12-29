@@ -963,6 +963,7 @@ interface ResolvedBuildOptions {
 }
 
 interface StagePackageJson {
+  readonly productName: string;
   readonly name: string;
   readonly version: string;
   readonly buildVersion: string;
@@ -3164,11 +3165,18 @@ export const packWindowsServerAsar = Effect.fn("packWindowsServerAsar")(function
     }
     unpackGlobs.push(`**/${posixPath}`);
   }
+  // ASAR matches absolute filenames without dot:true for unpacking, even when
+  // discovery includes dotfiles. Globstars alone cannot cross a hidden TMPDIR.
+  const hiddenParents = path
+    .resolve(input.sourceDir)
+    .split(path.sep)
+    .filter((part) => part.startsWith(".")).length;
+  const unpackPrefix = "**/.*/".repeat(hiddenParents);
   yield* Effect.tryPromise({
     try: () =>
       createPackageWithOptions(input.sourceDir, input.asarPath, {
         dot: true,
-        unpack: `{${unpackGlobs.join(",")}}`,
+        unpack: `${unpackPrefix}{${unpackGlobs.join(",")}}`,
         // glob 13 (@electron/asar 4) resolves ignores against cwd; anchor them at the source.
         globOptions: {
           cwd: input.sourceDir,
@@ -4121,7 +4129,9 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
       ? path.join(stageAppDir, WINDOWS_SERVER_RESOURCE_SOURCE_DIR, WINDOWS_SERVER_ASAR_RESOURCE)
       : undefined;
   const stagePackageJson: StagePackageJson = {
-    name: "t3code",
+    // Electron chooses the macOS Safe Storage service before the desktop runtime sets its name.
+    name: "508-code",
+    productName: "508 Code",
     version: appVersion,
     buildVersion: appVersion,
     t3codeCommitHash: commitHash,

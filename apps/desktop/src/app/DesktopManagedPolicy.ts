@@ -20,7 +20,7 @@ import { ChildProcessSpawner } from "effect/process";
 
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 
-type FoundPolicy = Effect.Success<ReturnType<typeof readManagedPolicy>>;
+type FoundPolicy = Effect.Success<ReturnType<typeof readManagedPolicy>> | undefined;
 const isManagedPolicyFileError = Schema.is(ManagedPolicyFileError);
 
 export class DesktopManagedPolicy extends Context.Service<

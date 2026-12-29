@@ -1,5 +1,5 @@
 import { resolveThreadConnectionStatus, type EnvironmentThreadShell } from "./models.ts";
-import { hasUnseenRunFailure } from "./threadSettled.ts";
+import { effectiveSnoozed, hasUnseenRunFailure } from "./threadSettled.ts";
 
 export type ThreadListStatus =
   | "connecting"
@@ -115,4 +115,62 @@ export function shouldRecedeThreadListRow(input: {
     return !input.isUnread && !input.isWoke;
   }
   return false;
+}
+
+const inboxPriority = { approval: 0, input: 1, request: 2, failed: 3, limited: 3, completed: 4 };
+
+export function threadInbox(
+  threads: readonly EnvironmentThreadShell[],
+  connected: readonly string[],
+  now: string,
+) {
+  const online = new Set(connected);
+  return threads
+    .flatMap((thread) => {
+      if (
+        !online.has(thread.environmentId) ||
+        thread.hidden ||
+        thread.archivedAt ||
+        thread.deletedAt ||
+        effectiveSnoozed(thread, { now })
+      )
+        return [];
+      const row = resolveThreadListRowStatus(thread);
+      const status =
+        thread.interactionMode === "plan" &&
+        thread.hasActionableProposedPlan &&
+        (row === "ready" || row === "waiting")
+          ? "input"
+          : row;
+      const kind =
+        status === "ready" &&
+        thread.latestRun?.status === "completed" &&
+        hasUnseenCompletion(thread)
+          ? "completed"
+          : status;
+      if (
+        kind !== "approval" &&
+        kind !== "input" &&
+        kind !== "request" &&
+        kind !== "failed" &&
+        kind !== "limited" &&
+        kind !== "completed"
+      )
+        return [];
+      const key = JSON.stringify([
+        thread.environmentId,
+        thread.id,
+        kind,
+        thread.latestRun?.runId,
+        thread.source?.pendingRuntimeRequest?.id,
+        thread.pendingUserInputAt,
+        thread.pendingGuestMessageCount,
+      ]);
+      return [{ thread, kind, key } as const];
+    })
+    .sort(
+      (a, b) =>
+        inboxPriority[a.kind] - inboxPriority[b.kind] ||
+        b.thread.updatedAt.localeCompare(a.thread.updatedAt),
+    );
 }

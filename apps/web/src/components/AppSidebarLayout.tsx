@@ -446,6 +446,7 @@ export function AppSidebarLayout({
   const [sidebarWidth, setSidebarWidth] = useState(readInitialThreadSidebarWidth);
   // A clamped drag may not change width, so viewport changes need a separate subscription.
   const viewportWidth = useSyncExternalStore(subscribeToViewportWidth, readViewportWidth);
+  const [deskSlot, setDeskSlot] = useState<HTMLDivElement | null>(null);
   const [brandWidth, setBrandWidth] = useState(0);
   const interfaceFontSize = useClientSettings((settings) => settings.fontSizeInterface);
   const sidebarMinimumWidth = resolveThreadSidebarMinimumWidth(brandWidth, interfaceFontSize);
@@ -503,9 +504,13 @@ export function AppSidebarLayout({
               }}
               style={windowControlsInsetStyle}
             >
-              <ThreadSidebar routeReveal={sidebarRouteReveal} />
+              <ThreadSidebar
+                routeReveal={sidebarRouteReveal}
+                deskSlot={viewportWidth >= sidebarWidth + 840 ? deskSlot : null}
+              />
               <SidebarRail onDoubleClick={resetSidebarWidth} />
             </Sidebar>
+            <div ref={setDeskSlot} className="flex shrink-0 empty:hidden" />
           </>
         ) : null}
         {children}

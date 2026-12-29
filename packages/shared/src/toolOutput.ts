@@ -272,6 +272,26 @@ export function htmlRenderFromToolItem(item: {
     return undefined;
   }
   const output = compactDynamicToolOutput(item.output);
+  // Code Mode may print several JSON results. Only accept a complete result line,
+  // never a reference embedded in prose or a failed batch.
+  if (
+    item.toolName === OPENCODE_CODE_MODE_TOOL_NAME &&
+    typeof item.output === "string" &&
+    item.output.includes("\n") &&
+    item.output.length <= MAX_PARSED_BYTES &&
+    encoder.encode(item.output).byteLength <= MAX_PARSED_BYTES &&
+    output === undefined
+  ) {
+    const lines = item.output.trim().split("\n");
+    if (lines.length > MAX_CONTENT_BLOCKS) return undefined;
+    let page: HtmlRenderReference | undefined;
+    for (const line of lines) {
+      const part = compactDynamicToolOutput(line);
+      if (part?.isError) return undefined;
+      page = part?.htmlRender ?? page;
+    }
+    return page;
+  }
   return output?.isError ? undefined : output?.htmlRender;
 }
 
